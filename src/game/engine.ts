@@ -22,6 +22,7 @@ import { AwardKind, Bundle, Economy, MOBILISATION, award, costOf, formatBundle, 
 import { airCardDelivery } from './airRequisition';
 import { airliftCargo, isAirliftPayload, isHeloLift } from './airlift';
 import { SOF_CAPTURE_BONUS, SOF_REVEAL_S, SOF_SABOTAGE_MULT, canSpotUnit, isSof, sofReconRange } from './sof';
+import { randomMapSeed } from './mapLayout';
 import { CasualtyLedger, Outcome, attritionOutcome, defeatOutcome, victoryOutcome } from './outcome';
 import { Escalation, STAGE_FLAVOUR, TIER_NAME, airEscalation, alliedEscalation, computeEscalation, ingressRoute, navalEscalation } from './escalation';
 import { BUILD_PREREQ, BuilderRequirement, BUILDER_RADIUS, buildRate, buildTime, builderRequirement, isEngineerType } from './construction';
@@ -75,6 +76,7 @@ import { getShipAshmFit, getShipSamSystem } from './navalMissileSalvos';
 import { applyHistoricalGuns, bombSpec, bombsPerRelease, burstBullets, getGunBattery, rocketKind, rocketsPerSalvo, ROCKETS, roundsPerBurst, warheadVsGround, warheadVsInstallation, warheadVsShip } from './aircraftArmament';
 import { getTerrainMap, TERRAIN, TERRAIN_NAMES, TerrainMap } from './terrain/terrainMap';
 const TERRAIN_WATER = TERRAIN.water;
+import { endOfTheLane } from './naval/arrival';
 import { requiredDepth, SUBMERGED_MIN_DEPTH_M } from './naval/draft';
 import { inRiverChannel, isRiverine, nearestRiverPoint, planRiverRoute, riverPatrolStations, riverPointNear } from './naval/riverine';
 import { aircraftSensor, highCoverageRadius, installationRadarKm, lowCoveragePolygon, RadarSensor, sensorDetects, shipRadarKm, TRACK_MEMORY_S, visualDetects } from './radar';
@@ -204,8 +206,6 @@ const SPHERE_SITES: ReadonlySet<string> = new Set(['settlement', 'town', 'city',
 const REPATH_INTERVAL_S = 3.5;
 /** Shortest time between replans of a ship that makes no headway. */
 const STUCK_REPLAN_S = 1;
-/** A ship that cannot close the last stretch to her destination counts as arrived within this distance. */
-const ARRIVED_CIRCLING = 300;
 /** Nearest look-ahead probe (world units): the water right at the bow, inside the next 40-unit depth cell. */
 const BOW_PROBE = 12;
 
@@ -217,6 +217,8 @@ const isPatriotBattery = (inst: Installation): boolean => /MIM-104|愛國者|Pat
 
 export class GameEngine {
   public sectorNumber: number = 1;
+  /** The map of this battle: the same era and seed always give the same map. */
+  public mapSeed = 1;
   public era: Era = 'era1';
   public worldSize: number = 4200;
   public islands: Island[] = [];
@@ -1227,10 +1229,11 @@ export class GameEngine {
     }
   }
 
-  public loadSector(sectorNum: number, era: Era = this.era) {
+  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed()) {
     this.sectorNumber = sectorNum;
     this.era = era;
-    const generated = generateSector(sectorNum, era);
+    this.mapSeed = mapSeed;
+    const generated = generateSector(sectorNum, era, mapSeed);
     this.constructionSites = [];
     this.rearPatrolManned = new Set();
     this.rearPatrolLost = {};
@@ -1246,7 +1249,7 @@ export class GameEngine {
     // The defenders' wire, trenches, traps and mines; whales out in the deep water
     this.fieldWorks = placeEnemyFieldWorks(this.islands, era);
     for (const isl of this.islands) for (const inst of isl.installations) initSettlement(inst);
-    this.whales = spawnWhales(this.islands, this.worldSize, era, sectorNum);
+    this.whales = spawnWhales(this.islands, this.worldSize, era, mapSeed);
     this.applyHistoricalInstallationRanges();
     this.friendlyBase = generated.friendlyBase;
     this.playerShips = generated.playerShips;
@@ -3179,14 +3182,14 @@ export class GameEngine {
             if (w.fails >= 2 && wps && wpIdx < wps.length - 1) {
               ship.order.activeWaypointIndex = wpIdx + 1;
               ship.navWatch = undefined;
-            } else if (w.fails >= 2 && dNow < ARRIVED_CIRCLING) {
-              // Circling the destination inside her own turning circle: she is there
-              ship.order = { type: 'idle' };
-              ship.targetSpeed = 0;
-              ship.navWatch = undefined;
             } else {
               ship.navStuck = true;
             }
+          }
+          if (endOfTheLane(ship, dt)) {
+            ship.order = { type: 'idle' };
+            ship.targetSpeed = 0;
+            ship.navWatch = undefined;
           }
         }
 
@@ -3354,8 +3357,8 @@ export class GameEngine {
       }
 
       // Island collision bounce and smooth shoreline sliding (prevent sticking/beaching);
-      // riverine craft inside a river channel are afloat, not aground
-      const afloatInRiver = isRiverine(ship) && inRiverChannel(this.terrain, ship.pos);
+      // riverine craft in a river channel, or on the wide water of its mouth, are afloat, not aground
+      const afloatInRiver = isRiverine(ship) && (inRiverChannel(this.terrain, ship.pos) || this.terrain.depthAt(ship.pos.x, ship.pos.y) > 0);
       for (const island of afloatInRiver ? [] : this.islands) {
         if (isPointOnIslandLand(ship.pos, island)) {
           // Step back to the water she came from; if she was already aground, move to the nearest

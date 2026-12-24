@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Play on GitHub Pages](https://img.shields.io/badge/Play-GitHub%20Pages-2ea44f.svg)](https://alex4605.github.io/Task-Force-RTS/)
 
-俯視角的海陸空聯合作戰即時戰略遊戲。你指揮一支美軍特遣艦隊與它的航空隊、陸戰隊及陸軍部隊，從 1942 年的所羅門群島一路打到 1980 年代的北海與北德平原。地圖、島嶼與敵軍部署每局程序生成；艦艇、飛機、地面部隊與設施都以向量線稿依實物平面圖繪製。
+俯視角的海陸空聯合作戰即時戰略遊戲。你指揮一支美軍特遣艦隊與它的航空隊、陸戰隊及陸軍部隊，從 1942 年的所羅門群島一路打到 1980 年代的北海與北德平原。每局隨機生成新地圖：太平洋時代重新排列四座島，冷戰時代保留真實的城市、河流與公路，改變海岸線、外島、敵軍據點與艦隊位置；艦艇、飛機、地面部隊與設施都以向量線稿依實物平面圖繪製。
 
 以 React 19 + TypeScript + Vite 開發，全部畫面以 Canvas 2D 即時繪製、音效由 Web Audio API 程序合成，不依賴任何遊戲引擎或外部圖片／音訊素材。
 

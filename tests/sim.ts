@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
 import { GameEngine } from '../src/game/engine';
-import type { Era, Ship } from '../src/types/game';
+import type { Era, Ship, Vector2D } from '../src/types/game';
 
 export const ERAS: Era[] = ['era1', 'era2', 'era3', 'era4', 'era5'];
 
@@ -71,4 +71,33 @@ export function findCorruption(e: GameEngine): string[] {
     if (n > max) bad.push(`${k}: ${n} entries (limit ${max})`);
   }
   return bad;
+}
+
+/**
+ * Sails the whole fleet, alone and unopposed, towards `target` for up to ten minutes.
+ * Returns the ships that sat in one place for more than 40 seconds while still under way to it.
+ */
+export function shipsStuckSailingTo(engine: GameEngine, target: Vector2D): [string, number][] {
+  const fleet = engine.playerShips;
+  const sail = engine as unknown as { updateShips(dt: number): void };
+  engine.selectedUnitIds = fleet.map((s) => s.id);
+  engine.issueOrderToSelected({ type: 'move', targetPos: target });
+  const was = new Map<string, Vector2D>();
+  const stuck: Record<string, number> = {};
+  for (let f = 1; f <= 20 * 600; f++) {
+    engine.enemyShips = [];
+    engine.aircraft = [];
+    engine.projectiles = [];
+    engine.gameTime += 0.05;
+    sail.updateShips(0.05);
+    if (f % 400 !== 0) continue;
+    for (const s of fleet) {
+      const p = was.get(s.id);
+      if (s.order.type === 'move' && p && Math.hypot(p.x - s.pos.x, p.y - s.pos.y) < 25) stuck[s.name] = (stuck[s.name] ?? 0) + 20;
+      was.set(s.id, { ...s.pos });
+    }
+    if (fleet.every((s) => s.order.type === 'idle')) break;
+  }
+  // Half a minute of jostling is fine; a ship that sits still for longer has run into a deadlock
+  return Object.entries(stuck).filter(([, seconds]) => seconds > 40);
 }

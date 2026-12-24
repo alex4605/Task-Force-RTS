@@ -1,5 +1,7 @@
 import { addEnemyPowCamp } from './pow';
 import { applyHistoricalAswFit } from './asw';
+import { spreadMainlandSites, spreadMainlandUnits } from './mainlandSites';
+import { ATOLL_RADII, FRIENDLY_BASE, OUTER_ISLAND_RADII, PLAYER_FLEET, addOuterIslandLand, atollAxis, atollSeed, planMap, stationEnemySubmarine } from './mapLayout';
 import { addIslandSettlements, addMainlandVillages, naturalizeCoast, naturalizeIslands } from './coastline';
 import { applyMainlandTemplate } from './terrain/theaters';
 import { OUTER_ISLANDS, STAGING_BASE, applyEraEquipment, applyEraPlaceNames } from './placeNames';
@@ -137,7 +139,7 @@ export function generateCoralAtoll(
   const strongholds: IslandStronghold[] = [];
 
   // Major axis orientation of the elongated atoll
-  const atollAngle = ((seed * 1.618) % 1) * Math.PI * 2;
+  const atollAngle = atollAxis(seed);
   const numOuterPoints = 48;
   const rMajor = baseRadius * 1.25;
   const rMinor = baseRadius * 0.78;
@@ -2293,137 +2295,6 @@ function addMaedaEscarpment(islands: Island[]): void {
     isCaptured: false,
     captureProgress: 0,
     garrisonIds: garrison,
-  });
-}
-
-/**
- * Mainland maps (eras 3-5): the southern quarter of the front is ours and the allies', the rest
- * the enemy's, and each side's works are spread evenly over its own ground rather than heaped in
- * one corner. The strongholds are staggered from the far north down to the line, each moving with
- * its garrison; other enemy works and the civil sites are laid on a jittered grid; coastal sites
- * (piers, wharves, ferries, radar pickets, airfields) stay on their stretch of coast.
- */
-function spreadMainlandSites(islands: Island[]): void {
-  const main = islands.find((i) => i.isMainland);
-  if (!main) return;
-  const SOUTH = 10500; // the southern quarter of the 14 km front
-  const X0 = 5700;
-  const X1 = 13500;
-  const onLand = (p: Vector2D) => p.x > X0 - 200 && p.x < X1 + 100 && p.y > 300 && p.y < 13700 && isPointOnIslandLand(p, main);
-  const fixedType = (i: Installation) => /pier|wharf|coastal|radar|ferry/.test(`${i.type} ${i.id}`) || i.type === 'airfield';
-
-  // 1. Our lodgement: the whole HQ group into the southern quarter
-  const ours = main.installations.filter((i) => i.id.startsWith('player-'));
-  if (ours.length) {
-    const minY = Math.min(...ours.map((i) => i.pos.y));
-    const maxY = Math.max(...ours.map((i) => i.pos.y));
-    const dy = Math.max(0, SOUTH + 250 - minY);
-    const span = maxY - minY;
-    const top = Math.min(13450 - span, minY + dy);
-    for (const i of ours) i.pos = { x: i.pos.x, y: top + (i.pos.y - minY) };
-  }
-
-  // 2. Strongholds staggered evenly from north to the line, each with its garrison
-  const sh = [...(main.strongholds ?? [])].sort((a, b) => a.cpPos.y - b.cpPos.y);
-  sh.forEach((h, k) => {
-    const ty = 1600 + ((SOUTH - 1900 - 1600) * (k + 0.5)) / Math.max(1, sh.length);
-    const tx = X0 + 900 + ((X1 - X0 - 1800) * ((k * 0.618 + 0.25) % 1));
-    let target = { x: tx, y: ty };
-    for (let r = 0; r < 1500 && !onLand(target); r += 100) target = { x: tx + r, y: ty };
-    const d = { x: target.x - h.cpPos.x, y: target.y - h.cpPos.y };
-    h.cpPos = target;
-    for (const i of main.installations) if (i.strongholdId === h.id) i.pos = { x: i.pos.x + d.x, y: i.pos.y + d.y };
-  });
-
-  const fixed = () => main.installations.filter((i) => i.strongholdId || i.id.startsWith('player-') || fixedType(i));
-  /** Lay `sites` on a jittered grid over a band of the front, clear of the fixed works. */
-  const layOut = (sites: Installation[], y0: number, y1: number, salt: number) => {
-    if (sites.length === 0) return;
-    const w = X1 - X0;
-    const h = y1 - y0;
-    const cols = Math.max(1, Math.round(Math.sqrt((sites.length * w) / h) * 1.15));
-    const rows = Math.max(1, Math.ceil((sites.length * 1.3) / cols));
-    const keepOff = fixed().map((i) => i.pos);
-    const cells: Vector2D[] = [];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const jx = Math.sin((r * 31 + c * 17 + salt) * 12.9898) * 0.3;
-        const jy = Math.cos((r * 13 + c * 29 + salt) * 78.233) * 0.3;
-        const p = { x: X0 + ((c + 0.5 + jx) * w) / cols, y: y0 + ((r + 0.5 + jy) * h) / rows };
-        if (onLand(p) && keepOff.every((q) => dist(q, p) > 320)) cells.push(p);
-      }
-    }
-    // Nearest free cell for each site, the ones with the farthest-off cells placed first
-    const todo = [...sites];
-    while (todo.length && cells.length) {
-      let bi = 0;
-      let bc = 0;
-      let bd = Infinity;
-      for (let i = 0; i < todo.length; i++) {
-        for (let c = 0; c < cells.length; c++) {
-          const dd = dist(todo[i].pos, cells[c]);
-          if (dd < bd) {
-            bd = dd;
-            bi = i;
-            bc = c;
-          }
-        }
-      }
-      todo[bi].pos = cells[bc];
-      todo.splice(bi, 1);
-      cells.splice(bc, 1);
-    }
-  };
-
-  const loose = main.installations.filter((i) => !i.strongholdId && !i.id.startsWith('player-') && !fixedType(i));
-  // 3. The enemy's works over the northern three quarters
-  layOut(loose.filter((i) => i.side === 'enemy' && !i.isCivilian), 500, SOUTH - 400, 1);
-  // 4. Our and the allies' outlying works in the southern quarter
-  layOut(loose.filter((i) => i.side !== 'enemy' && !i.isCivilian), SOUTH + 100, 13400, 2);
-  // 5. Civil sites over the whole front
-  layOut(loose.filter((i) => i.isCivilian), 500, 13400, 3);
-
-  // 6. Coastal and fixed works on the wrong side of the line move up or down their coast
-  main.installations
-    .filter((i) => !i.strongholdId && !i.isCivilian && i.side !== 'neutral')
-    .forEach((i, k) => {
-      const enemy = i.side === 'enemy';
-      if (enemy ? i.pos.y <= SOUTH - 300 : i.pos.y >= SOUTH + 100) return;
-      const y = enemy ? SOUTH - 600 - ((k * 470) % 2200) : SOUTH + 350 + ((k * 390) % 1600);
-      let p = { x: i.pos.x, y };
-      for (let n = 0; n < 30 && !isPointOnIslandLand(p, main); n++) p = { x: p.x + 80, y };
-      i.pos = p;
-    });
-}
-
-/** Mainland start positions: ours in the southern quarter, the enemy's spread over its works. */
-function spreadMainlandUnits(islands: Island[], groundUnits: GroundUnit[]): void {
-  const main = islands.find((i) => i.isMainland);
-  if (!main) return;
-  const posts = main.installations.filter((i) => i.side === 'enemy' && !i.isCivilian).sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
-  // Ours and the allies' on the mainland start in the southern quarter, in their formation
-  const friends = groundUnits.filter((u) => u.side !== 'enemy' && isPointOnIslandLand(u.pos, main));
-  if (friends.length) {
-    const minY = Math.min(...friends.map((u) => u.pos.y));
-    const dy = Math.max(0, 10900 - minY);
-    for (const u of friends) {
-      const p = { x: u.pos.x, y: Math.min(13300, u.pos.y + dy) };
-      u.pos = isPointOnIslandLand(p, main) ? p : { x: p.x + 250, y: p.y };
-      if (u.order?.targetPos) u.order = { ...u.order, targetPos: { x: u.order.targetPos.x, y: Math.min(13300, u.order.targetPos.y + dy) } };
-    }
-  }
-  const units = groundUnits.filter((u) => u.side === 'enemy' && isPointOnIslandLand(u.pos, main));
-  if (posts.length === 0) return;
-  units.forEach((u, k) => {
-    const post = posts[Math.floor(((k + 0.5) * posts.length) / units.length) % posts.length];
-    for (let t = 0; t < 8; t++) {
-      const a = k * 2.39996 + t * 0.8;
-      const p = { x: post.pos.x + Math.cos(a) * (110 + t * 20), y: post.pos.y + Math.sin(a) * (110 + t * 20) };
-      if (isPointOnIslandLand(p, main) && p.y < 10200) {
-        u.pos = p;
-        break;
-      }
-    }
   });
 }
 
@@ -5164,14 +5035,15 @@ const SECTOR_NAMES = [
   'Okinawa Fortress Line · Operation Ten-Go 1945',
 ];
 
-export function generateSector(sectorNumber: number, era: Era = 'era1'): GeneratedSector {
+export function generateSector(sectorNumber: number, era: Era, mapSeed: number): GeneratedSector {
   // 放大地圖至 14,000 x 14,000，提供逼真海空作戰深遠縱深與戰術機動空間
   const worldSize = 14000;
   const islands: Island[] = [];
-  const seedBase = sectorNumber * 1337 + (era === 'era2' ? 777 : 42);
+  const seedBase = mapSeed;
+  const layout = planMap(era, mapSeed, worldSize);
 
   // 初始艦隊生成點 (美軍特遣艦隊於西南海域集結，以航向 045 東北朝向敵群島航進)
-  const playerSpawn: Vector2D = { x: 2600, y: 11400 };
+  const playerSpawn = PLAYER_FLEET;
 
   // 分布於戰區的要塞島嶼或大陸板塊
   if (era === 'era3' || era === 'era4' || era === 'era5') {
@@ -5249,83 +5121,10 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
 
     // 2個外海戰略長條形屏障島 (具備連續山脊、長條雨林帶與雙倍雷達/岸防設施)
     const [outer1, outer2] = OUTER_ISLANDS[era];
-    const outIsl1Name = outer1.name;
-    const outIsl2Name = outer2.name;
-    
-    const outIsland1 = generateOrganicIsland(
-      'island-wonsan',
-      outIsl1Name,
-      { x: 3800, y: 8600 },
-      520,
-      seedBase + 201,
-      era
-    );
-    // Add continuous ridge and forest belt to outer island 1
-    outIsland1.mountainRidges = [
-      {
-        id: 'wonsan-ridge',
-        spine: [
-          { x: 3600, y: 8850 },
-          { x: 3800, y: 8600 },
-          { x: 4000, y: 8350 },
-        ],
-        width: 140,
-        height: 195,
-        peaks: [{ pos: { x: 3800, y: 8600 }, elevation: 195, label: outer1.peak }],
-      },
-    ];
-    outIsland1.forestBelts = [
-      {
-        id: 'wonsan-forest',
-        density: 0.90,
-        biome: 'rainforest',
-        points: [
-          { x: 3650, y: 8900 },
-          { x: 3850, y: 8700 },
-          { x: 4050, y: 8400 },
-          { x: 3950, y: 8300 },
-          { x: 3750, y: 8550 },
-          { x: 3550, y: 8800 },
-        ],
-      },
-    ];
-
-    const outIsland2 = generateOrganicIsland(
-      'island-chodo',
-      outIsl2Name,
-      { x: 3200, y: 5200 },
-      460,
-      seedBase + 301,
-      era
-    );
-    outIsland2.mountainRidges = [
-      {
-        id: 'chodo-ridge',
-        spine: [
-          { x: 3050, y: 5400 },
-          { x: 3200, y: 5200 },
-          { x: 3350, y: 5000 },
-        ],
-        width: 130,
-        height: 180,
-        peaks: [{ pos: { x: 3200, y: 5200 }, elevation: 180, label: outer2.peak }],
-      },
-    ];
-    outIsland2.forestBelts = [
-      {
-        id: 'chodo-forest',
-        density: 0.88,
-        biome: 'palms',
-        points: [
-          { x: 3100, y: 5450 },
-          { x: 3250, y: 5250 },
-          { x: 3400, y: 5050 },
-          { x: 3300, y: 4950 },
-          { x: 3150, y: 5150 },
-          { x: 3000, y: 5350 },
-        ],
-      },
-    ];
+    const outIsland1 = generateOrganicIsland('island-wonsan', outer1.name, layout.islands[0], OUTER_ISLAND_RADII[0], seedBase + 201, era);
+    addOuterIslandLand(outIsland1, 0, outer1.peak, seedBase);
+    const outIsland2 = generateOrganicIsland('island-chodo', outer2.name, layout.islands[1], OUTER_ISLAND_RADII[1], seedBase + 301, era);
+    addOuterIslandLand(outIsland2, 1, outer2.peak, seedBase);
 
     islands.push(outIsland1, outIsland2);
   } else {
@@ -5341,32 +5140,17 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
             'Rabaul Caldera Fortress Lagoon (拉包爾破火山口要塞潟湖群)',
             'Santa Cruz Strategic Coral Atoll (聖克魯斯深水潟湖前哨環礁)',
           ];
-    const atollConfigs: { name: string; center: Vector2D; radius: number }[] = [
-      { name: atollNames[0], center: { x: 5000, y: 8800 }, radius: 1250 },
-      { name: atollNames[1], center: { x: 7400, y: 6200 }, radius: 1180 },
-      { name: atollNames[2], center: { x: 9200, y: 3800 }, radius: 1350 },
-      { name: atollNames[3], center: { x: 9800, y: 8200 }, radius: 1120 },
-    ];
-
-    for (let i = 0; i < atollConfigs.length; i++) {
-      const cfg = atollConfigs[i];
-      const jitterX = Math.sin(i * 19.3 + seedBase) * 120;
-      const jitterY = Math.cos(i * 23.7 + seedBase) * 120;
-      const center: Vector2D = {
-        x: Math.max(1600, Math.min(worldSize - 1600, cfg.center.x + jitterX)),
-        y: Math.max(1600, Math.min(worldSize - 1600, cfg.center.y + jitterY)),
-      };
-
+    for (let i = 0; i < atollNames.length; i++) {
       // Guadalcanal and Okinawa (high islands) and Iwo Jima (volcanic) have no lagoon; Santa Cruz (Nendo) sometimes not.
       // The Keramas' anchorage and Saipan's Tanapag lagoon keep theirs.
       const solid = i === 0 || (era === 'era2' && i === 3) || (i === 3 && Math.abs(Math.sin(seedBase * 7.13)) < 0.5);
       islands.push(
         generateCoralAtoll(
           `atoll-${i + 1}`,
-          cfg.name,
-          center,
-          cfg.radius,
-          seedBase + i * 137,
+          atollNames[i],
+          layout.islands[i],
+          ATOLL_RADII[i],
+          atollSeed(seedBase, i),
           era,
           solid
         )
@@ -5375,8 +5159,7 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
   }
 
   // 友軍前進後勤基地島嶼 (西南後方)
-  const friendlyBasePos: Vector2D = { x: 2000, y: 12400 };
-  const friendlyBase = generateFriendlyBaseIsland(friendlyBasePos, seedBase + 999, era);
+  const friendlyBase = generateFriendlyBaseIsland({ ...FRIENDLY_BASE }, seedBase + 999, era);
   islands.unshift(friendlyBase);
 
   // Natural coastlines (atolls did theirs before their reef passes were cut) and island villages
@@ -5385,7 +5168,7 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
   addIslandSettlements(islands, era, seedBase * 31 + 7);
   addMainlandVillages(islands, era, seedBase * 53 + 11);
   addEnemyPowCamp(islands, era);
-  spreadMainlandSites(islands);
+  spreadMainlandSites(islands, seedBase);
 
   // 初始友軍地面部隊
   const groundUnits: GroundUnit[] = [];
@@ -5432,14 +5215,13 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
   // 敵方主力艦隊 (OPFOR TASK FORCE BASED ON HISTORICAL COMBAT OPPONENTS)
   // ═══════════════════════════════════════════════════════════════════════
   const enemyShips: Ship[] = [];
-  const enemyCenter: Vector2D =
-    era === 'era3' || era === 'era4' || era === 'era5'
-      ? { x: 3600, y: 1600 }
-      : { x: 11400, y: 2600 };
+  const enemyCenter = layout.enemyFleet;
   const enemyHeading =
     era === 'era3' || era === 'era4' || era === 'era5'
       ? Math.PI * 0.45 // Heading Southeast into the gulf/strait
-      : (Math.PI * 3) / 4; addEnemyTaskForce(era, enemyShips, enemyCenter, enemyHeading);
+      : (Math.PI * 3) / 4;
+  addEnemyTaskForce(era, enemyShips, enemyCenter, enemyHeading);
+  stationEnemySubmarine(enemyShips, layout.submarineStation);
   addLagoonBoatBases(islands, enemyShips, era, seedBase * 17 + 3);
 
   applyEraPlaceNames(era, islands);

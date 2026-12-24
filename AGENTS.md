@@ -31,6 +31,7 @@ Task Force RTS：React 19 + TypeScript + Vite 的即時戰略遊戲，Canvas 2D 
 - 每幀呼叫 `engine.update(dt)`，所有計時都乘 `dt`；不要用 `setTimeout`，延遲動作用 `scheduledActions`。
 - 引擎物件是可變的，React 每 120 ms 取一次快照。改了島嶼／設施要 `islandsVersion++`，改了戰報要走 `addCombatLog`。
 - 換關時狀態在 `loadSector` 重設。新增的引擎欄位**一定**要在那裡清空，否則會帶到下一局。
+- 地圖每局隨機（`mapLayout.ts` 依 `engine.mapSeed` 決定島嶼與艦隊位置）。不要寫死島嶼附近的座標，要從 `islands` 或 `installations` 取位置。
 - 每幀執行的程式碼：先做便宜的判斷（冷卻、距離平方），再做昂貴的（視線、A*、多邊形）。A* 必須節流。會成長的陣列要有清除條件。
 - 地圖深度格是 40 單位，導航格是 110 單位；兩者不一致時船會卡住，改航行邏輯後要跑 `npx vitest run tests/eras -t stuck`。
 - 新增單位要同時補：型別（`types/game.ts`）、數值、增援選單、繪圖、圖鑑。`Record<型別, …>` 的編譯錯誤會提醒缺哪些，不要用 `Partial` 或 `as` 繞過。
