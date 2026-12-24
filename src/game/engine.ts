@@ -1,5 +1,5 @@
 import { banzaiWave } from './banzai';
-import { chosenFleet } from './story/fleetRoster';
+import { FleetOrder, chosenFleet } from './story/fleetRoster';
 import { FLAGSHIP_TITLE } from './placeNames';
 import { groundWeaponMode, GroundWeaponMode } from './groundWeapons';
 import { rescueCrewOf } from './aircrew';
@@ -37,7 +37,6 @@ import {
   AircraftRole,
   AircraftPayloadType,
   PAYLOAD_CATALOG,
-  AirWingLoadout,
   Island,
   Installation,
   Decoy,
@@ -1232,8 +1231,8 @@ export class GameEngine {
     }
   }
 
-  /** `fleet`: roster ids of a story campaign's fleet; without it the era's standard task force sails. */
-  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed(), fleet?: readonly string[]) {
+  /** `fleet`: a story campaign's fleet; without it the era's standard task force sails. */
+  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed(), fleet?: FleetOrder) {
     this.sectorNumber = sectorNum;
     this.era = era;
     this.mapSeed = mapSeed;
@@ -1492,96 +1491,6 @@ export class GameEngine {
         this.scheduledActions.splice(i, 1);
         action.fn();
       }
-    }
-  }
-
-  // Pre-fill / Pre-load Carrier Air Groups before battle starts
-  public applyAirWingLoadout(loadout: Partial<AirWingLoadout> & {
-    fighters: number;
-    diveBombers: number;
-    torpedoBombers: number;
-    scouts: number;
-    preLaunchCAP: boolean;
-    preLaunchScout: boolean;
-  }) {
-    const flagship = this.getFlagship();
-    if (!flagship || !flagship.carrierPlanes) return;
-
-    if (loadout.fighterPayload) this.activePayloads.fighter = loadout.fighterPayload;
-    if (loadout.diveBomberPayload) {
-      // The dive-bomber deck slot is filled by attack aircraft from the Korean War on
-      this.activePayloads.dive_bomber = loadout.diveBomberPayload;
-      this.activePayloads.attacker = loadout.diveBomberPayload;
-    }
-    if (loadout.torpedoBomberPayload) this.activePayloads.torpedo_bomber = loadout.torpedoBomberPayload;
-    if (loadout.scoutPayload) {
-      this.activePayloads.scout = loadout.scoutPayload;
-      this.activePayloads.aew = loadout.scoutPayload;
-    }
-
-    if (this.era === 'era1') {
-      flagship.carrierPlanes.ready.f4f = loadout.fighters;
-      flagship.carrierPlanes.ready.sbd = loadout.diveBombers;
-      flagship.carrierPlanes.ready.tbd = loadout.torpedoBombers;
-      flagship.carrierPlanes.ready.os2u = loadout.scouts;
-    } else if (this.era === 'era2') {
-      const f6fCount = Math.ceil(loadout.fighters * 0.6);
-      const f4uCount = Math.floor(loadout.fighters * 0.4);
-      flagship.carrierPlanes.ready.f6f = f6fCount;
-      flagship.carrierPlanes.ready.f4u = f4uCount;
-      flagship.carrierPlanes.ready.f8f = 2;
-      flagship.carrierPlanes.ready.sb2c = loadout.diveBombers;
-      flagship.carrierPlanes.ready.tbf = loadout.torpedoBombers;
-      flagship.carrierPlanes.ready.sc1 = loadout.scouts; // SC-1 Seahawk replaces OS2U in Era 2
-    } else if (this.era === 'era3') {
-      // 時代三 (1950-1953) 艦載聯隊編裝
-      const f9fCount = Math.ceil(loadout.fighters * 0.6);
-      const f2hCount = Math.floor(loadout.fighters * 0.4);
-      flagship.carrierPlanes.ready.f9f = f9fCount;
-      flagship.carrierPlanes.ready.f2h = f2hCount;
-      flagship.carrierPlanes.ready.f8f = 4;
-      flagship.carrierPlanes.ready.f4u4 = 4;
-      flagship.carrierPlanes.ready.ad1 = loadout.diveBombers;
-      flagship.carrierPlanes.ready.af_guardian = loadout.torpedoBombers;
-      flagship.carrierPlanes.ready.ad3w = 2;
-      flagship.carrierPlanes.ready.ho3s1 = 2;
-    } else if (this.era === 'era4') {
-      // 時代四 (1965-1973) 超級航母艦載聯隊編裝 (CV-63 Kitty Hawk)
-      const f4Count = Math.ceil(loadout.fighters * 0.6);
-      const f8Count = Math.floor(loadout.fighters * 0.4);
-      flagship.carrierPlanes.ready.f4b = f4Count;
-      flagship.carrierPlanes.ready.f4j = 4;
-      flagship.carrierPlanes.ready.f8 = f8Count;
-      flagship.carrierPlanes.ready.a4 = loadout.diveBombers;
-      flagship.carrierPlanes.ready.a6a = loadout.torpedoBombers;
-      flagship.carrierPlanes.ready.a6b_weasel = 2;
-      flagship.carrierPlanes.ready.e1 = 2;
-      flagship.carrierPlanes.ready.s2 = 4;
-      flagship.carrierPlanes.ready.uh2 = 2;
-      flagship.carrierPlanes.ready.c1 = 2;
-    } else {
-      // 時代五 (1973-1991) 尼米茲級核動力航空母艦聯隊編裝 (CVN-68 Nimitz)
-      const f14Count = Math.ceil(loadout.fighters * 0.6);
-      const fa18Count = Math.floor(loadout.fighters * 0.4);
-      flagship.carrierPlanes.ready.f14a = f14Count;
-      flagship.carrierPlanes.ready.fa18a = fa18Count;
-      flagship.carrierPlanes.ready.a6e = loadout.diveBombers || 6;
-      flagship.carrierPlanes.ready.ea6b = 2;
-      flagship.carrierPlanes.ready.s3a = loadout.torpedoBombers || 4;
-      flagship.carrierPlanes.ready.e2c = 2;
-      flagship.carrierPlanes.ready.sh3f = 4;
-      flagship.carrierPlanes.ready.av8b = 4;
-      flagship.carrierPlanes.ready.c2a = 2;
-    }
-
-    if (loadout.preLaunchCAP) {
-      const fModel = this.era === 'era1' ? 'f4f' : this.era === 'era2' ? 'f6f' : this.era === 'era3' ? 'f9f' : this.era === 'era4' ? 'f4b' : 'f14a';
-      this.launchAircraft(fModel, 2);
-    }
-
-    if (loadout.preLaunchScout) {
-      const sModel = this.era === 'era1' ? 'os2u' : this.era === 'era2' ? 'sc1' : this.era === 'era3' ? 'ad3w' : this.era === 'era4' ? 'e1' : 'e2c';
-      this.launchAircraft(sModel, 1);
     }
   }
 

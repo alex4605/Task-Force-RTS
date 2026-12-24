@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { AirWingPrepModal } from '../src/components/AirWingPrepModal';
 import { ArmamentModal } from '../src/components/ArmamentModal';
 import { BattleLogModal } from '../src/components/BattleLogModal';
 import { BriefingModal } from '../src/components/BriefingModal';
@@ -30,8 +29,7 @@ describe('screens', () => {
     const e = newBattle(era);
     const intel = e.sectorIntel;
     const dialogs = {
-      briefing: <BriefingModal isOpen onClose={nothing} intel={intel} onStart={nothing} onQuickStart={nothing} />,
-      airWing: <AirWingPrepModal isOpen onClose={nothing} era={era} intel={intel} onConfirmLoadout={nothing} />,
+      briefing: <BriefingModal isOpen onClose={nothing} intel={intel} onStart={nothing} />,
       armament: <ArmamentModal isOpen onClose={nothing} era={era} activePayloads={e.activePayloads} onSelectPayload={nothing} />,
       codex: <CodexModal isOpen onClose={nothing} era={era} />,
       dockyard: <DockyardModal isOpen onClose={nothing} era={era} onSetEra={nothing} />,

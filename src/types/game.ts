@@ -670,19 +670,6 @@ export interface NuclearDetonation {
   targetIslandName?: string;
 }
 
-export interface AirWingLoadout {
-  fighters: number;
-  diveBombers: number;
-  torpedoBombers: number;
-  scouts: number;
-  preLaunchCAP: boolean;
-  preLaunchScout: boolean;
-  fighterPayload: AircraftPayloadType;
-  diveBomberPayload: AircraftPayloadType;
-  torpedoBomberPayload: AircraftPayloadType;
-  scoutPayload: AircraftPayloadType;
-}
-
 export interface PayloadOption {
   id: AircraftPayloadType;
   role: AircraftRole;

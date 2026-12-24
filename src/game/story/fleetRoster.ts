@@ -2,6 +2,7 @@ import type { Era, Ship, Vector2D } from '../../types/game';
 import { addLandingGroup } from '../landingGroup';
 import { codexFleetShips, createConvoyEscortShip } from '../procedural';
 import { getRequisitionCatalog } from '../requisition';
+import { AirWings, airWing } from './airWing';
 
 export type FleetGroup = 'carrier' | 'capital' | 'escort' | 'submarine' | 'amphibious' | 'small';
 
@@ -162,9 +163,16 @@ function freeBerth(centre: Vector2D, taken: Vector2D[]): Vector2D {
   }
 }
 
-/** Swaps a battle's standard task force for the ships the player chose (`ids`); the flagship always sails. */
-export function chosenFleet(era: Era, standardFleet: Ship[], ids: readonly string[]): Ship[] {
-  const wanted = new Set(ids);
+/** What the player sends to sea in a story battle. */
+export interface FleetOrder {
+  /** Ids of the fleet roster. */
+  ships: readonly string[];
+  wings?: AirWings;
+}
+
+/** Swaps a battle's standard task force for the ships the player chose; the flagship always sails. */
+export function chosenFleet(era: Era, standardFleet: Ship[], order: FleetOrder): Ship[] {
+  const wanted = new Set(order.ships);
   const fleet = standardFleet.filter((s) => s.isFlagship || wanted.has(s.id));
   const flagship = standardFleet.find((s) => s.isFlagship);
   if (!flagship) return standardFleet;
@@ -172,6 +180,10 @@ export function chosenFleet(era: Era, standardFleet: Ship[], ids: readonly strin
     if (o.standard || !wanted.has(o.id)) continue;
     const ship = structuredClone(o.ship);
     fleet.push({ ...ship, pos: freeBerth(flagship.pos, fleet.map((s) => s.pos)), heading: flagship.heading, targetHeading: flagship.heading });
+  }
+  for (const ship of fleet) {
+    if (!ship.carrierPlanes || !order.wings?.[ship.id]) continue;
+    ship.carrierPlanes.ready = Object.fromEntries(airWing(ship, era, order.wings).map((s) => [s.model, s.count]));
   }
   return fleet;
 }

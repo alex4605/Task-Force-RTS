@@ -1,10 +1,13 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { AirWingPanel } from '../src/components/AirWingPanel';
+import { BriefingModal } from '../src/components/BriefingModal';
 import { FleetSelectScreen } from '../src/components/FleetSelectScreen';
 import { GameOverModal } from '../src/components/GameOverModal';
 import { EraTabs } from '../src/components/hud/EraTabs';
 import { GameEngine } from '../src/game/engine';
 import { requiredDepth } from '../src/game/naval/draft';
+import { AirWings, airWing, deckSpace, hasAirWing, setPlanes } from '../src/game/story/airWing';
 import { fleetRoster } from '../src/game/story/fleetRoster';
 import {
   COMMAND_GRANT,
@@ -22,10 +25,10 @@ import { ERAS, findCorruption, newBattle, play, seedWorld } from './sim';
 
 const nothing = () => undefined;
 
-function storyBattle(era: Era, fleet: readonly string[], seed = 1): GameEngine {
+function storyBattle(era: Era, ships: readonly string[], seed = 1, wings?: AirWings): GameEngine {
   seedWorld(seed);
   const e = new GameEngine(1, era);
-  e.loadSector(1, era, 4242, fleet);
+  e.loadSector(1, era, 4242, { ships, wings });
   return e;
 }
 
@@ -119,7 +122,54 @@ describe('story campaign', () => {
   });
 });
 
+describe('air wings', () => {
+  it.each(ERAS)('are the standard ones in %s until changed, and never exceed the deck', (era) => {
+    const carriers = fleetRoster(era).filter((o) => hasAirWing(o.ship));
+    expect(carriers.length).toBeGreaterThan(0);
+    for (const { ship } of carriers) {
+      const standard = airWing(ship, era, undefined);
+      expect(standard.reduce((n, s) => n + s.count, 0), ship.name).toBe(deckSpace(ship));
+      let wings: AirWings = {};
+      for (const s of standard) wings = setPlanes(wings, ship, era, s.model, 999);
+      expect(airWing(ship, era, wings), ship.name).toEqual(standard); // full: nothing can be added
+      wings = setPlanes(wings, ship, era, standard[0].model, 0);
+      expect(airWing(ship, era, wings)[0].count).toBe(0);
+      for (const s of standard.slice(1)) wings = setPlanes(wings, ship, era, s.model, 999);
+      const full = airWing(ship, era, wings);
+      expect(full.reduce((n, s) => n + s.count, 0)).toBeLessThanOrEqual(deckSpace(ship));
+      expect(full.every((s) => s.count <= s.max)).toBe(true);
+    }
+  });
+
+  it('go to sea as chosen, on every carrier', () => {
+    const roster = fleetRoster('era1');
+    const [flag, hornet] = ['player-cv', roster.find((o) => o.name.includes('Hornet'))!.id].map((id) => roster.find((o) => o.id === id)!.ship);
+    let wings = setPlanes({}, flag, 'era1', 'sbd', 2);
+    wings = setPlanes(wings, flag, 'era1', 'f4f', 14);
+    wings = setPlanes(wings, hornet, 'era1', 'f4f', 0);
+    const e = storyBattle('era1', [flag.id, hornet.id], 1, wings);
+    const ready = (id: string) => e.playerShips.find((s) => s.id === id)!.carrierPlanes!.ready;
+    expect(ready(flag.id)).toMatchObject({ sbd: 2, f4f: 12 }); // 14 on board, 2 of them already flying patrol
+    expect(ready(hornet.id).f4f).toBe(0);
+    expect(fleetRoster('era1').find((o) => o.id === flag.id)!.ship.carrierPlanes!.ready.sbd).toBe(8);
+  });
+});
+
 describe('story screens', () => {
+  it('say what comes next at every step', () => {
+    const c = newStoryCampaign();
+    const fleet = renderToString(<FleetSelectScreen story={c} onChange={nothing} onConfirm={nothing} onBack={nothing} onOpenSaves={nothing} />);
+    expect(fleet).toContain('下一步：編排艦載機');
+    const wings = renderToString(<AirWingPanel story={c} onChange={nothing} />);
+    expect(wings).toContain('USS Enterprise (CV-6)');
+    expect(wings).toContain('增加 SBD Dauntless');
+    expect(wings).not.toContain('USS Hornet'); // not in this fleet
+    const briefing = (story: boolean) =>
+      renderToString(<BriefingModal isOpen storyMode={story} onClose={nothing} intel={storyBattle('era1', c.fleet).sectorIntel} onStart={nothing} />);
+    expect(briefing(true)).toContain('接著編組下一個時代的艦隊');
+    expect(briefing(false)).not.toContain('接著編組下一個時代的艦隊');
+  });
+
   it('shows the fleet screen, the settlement and a locked era switch', () => {
     const c = newStoryCampaign();
     expect(renderToString(<FleetSelectScreen story={c} onChange={nothing} onConfirm={nothing} onBack={nothing} onOpenSaves={nothing} />)).toContain('USS Hornet (CV-8)');

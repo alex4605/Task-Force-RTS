@@ -62,7 +62,7 @@ describe('battle saves', () => {
     seedWorld(1);
     const e = new GameEngine(1, 'era2');
     const ids = fleetRoster('era2').filter((o) => !o.standard).slice(0, 3).map((o) => o.id);
-    e.loadSector(1, 'era2', 99, ids);
+    e.loadSector(1, 'era2', 99, { ships: ids });
     const save = stored(e);
     const other = newBattle('era5');
     play(other, 20);

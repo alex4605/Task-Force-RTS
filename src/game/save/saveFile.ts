@@ -24,7 +24,7 @@ export interface SaveInfo {
   budget: number | null;
 }
 
-export type OpeningDialog = 'briefing' | 'airPrep' | null;
+export type OpeningDialog = 'briefing' | null;
 
 export interface SaveBody {
   /** Campaign progress. Also kept with a standalone battle, which may be fought in between. */
