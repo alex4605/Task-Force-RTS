@@ -1,4 +1,8 @@
 // Web Audio API Procedural Sound Engine for WWII Naval Battles
+
+/** Length of the shared white-noise buffer; longer than any effect, so each start picks its own stretch of it. */
+const NOISE_SECONDS = 4;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   /** Last start time (ms) per sound, so a big salvo plays one voice instead of dozens. */
@@ -15,9 +19,26 @@ class SoundEngine {
   private isMuted: boolean = false;
   private masterGain: GainNode | null = null;
 
+  /** White noise shared by the blast, splash and rocket sounds (filling a new buffer per shot stalled big salvos). */
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private createNoiseSource(ctx: AudioContext): AudioBufferSourceNode {
+    if (!this.noiseBuffer) {
+      this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * NOISE_SECONDS, ctx.sampleRate);
+      const samples = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    return source;
+  }
+
+  /** Opens the audio device on first use; leaves `ctx` null (silent game) where there is none, e.g. headless tests. */
   private init() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const g = globalThis as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+      const AudioCtx = g.AudioContext ?? g.webkitAudioContext;
+      if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.35;
@@ -62,15 +83,7 @@ class SoundEngine {
     osc.stop(t + duration);
 
     // 2. Gunpowder explosion white noise
-    const bufferSize = this.ctx.sampleRate * duration;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    const whiteNoise = this.ctx.createBufferSource();
-    whiteNoise.buffer = noiseBuffer;
+    const whiteNoise = this.createNoiseSource(this.ctx);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -85,7 +98,7 @@ class SoundEngine {
     filter.connect(noiseGain);
     noiseGain.connect(this.masterGain);
 
-    whiteNoise.start(t);
+    whiteNoise.start(t, Math.random() * (NOISE_SECONDS - duration));
     whiteNoise.stop(t + duration);
   }
 
@@ -153,15 +166,7 @@ class SoundEngine {
     const t = this.ctx.currentTime;
     const duration = isLarge ? 1.6 : 0.8;
 
-    const bufferSize = this.ctx.sampleRate * duration;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
+    const noise = this.createNoiseSource(this.ctx);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -176,7 +181,7 @@ class SoundEngine {
     filter.connect(gain);
     gain.connect(this.masterGain);
 
-    noise.start(t);
+    noise.start(t, Math.random() * (NOISE_SECONDS - duration));
     noise.stop(t + duration);
   }
 
@@ -289,15 +294,7 @@ class SoundEngine {
     const t = this.ctx.currentTime;
     const duration = 0.5;
 
-    const bufferSize = this.ctx.sampleRate * duration;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    const whiteNoise = this.ctx.createBufferSource();
-    whiteNoise.buffer = noiseBuffer;
+    const whiteNoise = this.createNoiseSource(this.ctx);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -313,7 +310,7 @@ class SoundEngine {
     filter.connect(noiseGain);
     noiseGain.connect(this.masterGain);
 
-    whiteNoise.start(t);
+    whiteNoise.start(t, Math.random() * (NOISE_SECONDS - duration));
     whiteNoise.stop(t + duration);
   }
 
@@ -327,15 +324,7 @@ class SoundEngine {
     const t = this.ctx.currentTime;
     const duration = 0.7;
 
-    const bufferSize = this.ctx.sampleRate * duration;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    const whiteNoise = this.ctx.createBufferSource();
-    whiteNoise.buffer = noiseBuffer;
+    const whiteNoise = this.createNoiseSource(this.ctx);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -350,7 +339,7 @@ class SoundEngine {
     filter.connect(noiseGain);
     noiseGain.connect(this.masterGain);
 
-    whiteNoise.start(t);
+    whiteNoise.start(t, Math.random() * (NOISE_SECONDS - duration));
     whiteNoise.stop(t + duration);
   }
 
@@ -396,15 +385,7 @@ class SoundEngine {
     const t = this.ctx.currentTime;
     const duration = 1.6;
 
-    const bufferSize = this.ctx.sampleRate * duration;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    const whiteNoise = this.ctx.createBufferSource();
-    whiteNoise.buffer = noiseBuffer;
+    const whiteNoise = this.createNoiseSource(this.ctx);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -421,7 +402,7 @@ class SoundEngine {
     filter.connect(noiseGain);
     noiseGain.connect(this.masterGain);
 
-    whiteNoise.start(t);
+    whiteNoise.start(t, Math.random() * (NOISE_SECONDS - duration));
     whiteNoise.stop(t + duration);
   }
 

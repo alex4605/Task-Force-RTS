@@ -9561,11 +9561,12 @@ export class GameEngine {
         if (inst.type === 'flak_battery') {
           // A Patriot battalion fires missiles (updateLandMissileSites), not flak
           if (this.era === 'era5' && isPatriotBattery(inst)) continue;
-          // 防空高射砲陣地 (雙方皆可自動對敵機射擊)
+          // 防空高射砲陣地 (雙方皆可自動對敵機射擊)；裝填中不必搜尋目標
+          if (inst.cooldown > 0) continue;
           const targetPlane = this.aircraft.find(
             (a) => this.isHostile(inst.side, a.side) && a.state !== 'shot_down' && dist(inst.pos, a.pos) <= inst.range && this.aaCanSee(inst.pos, a) && !this.aboveGunCeiling(a)
           );
-          if (targetPlane && inst.cooldown <= 0) {
+          if (targetPlane) {
             this.fireFlakBurst(inst.pos, targetPlane, inst.side);
             inst.cooldown = inst.reloadTime;
           }
@@ -17439,13 +17440,17 @@ export class GameEngine {
     // A refuge only counts while it is still his side's: a post overrun, or one standing by an
     // airfield or on ground the other side now holds, is no way home (re-checked every tick, since
     // a field can change hands while he walks)
-    const refuges = this.commandPostsOf(raft.side).filter((c) => this.isRefugeHeld(c.pos, raft.side));
-    if (raft.walkingTo && !refuges.some((c) => c.id === raft.walkingTo!.id)) raft.walkingTo = undefined;
+    // The "still held" test scans every installation and unit, so it runs only on the refuge in question:
+    // the one he is walking to, or the candidates nearest first until one passes
+    const posts = this.commandPostsOf(raft.side);
+    const goal = raft.walkingTo;
+    if (goal && !posts.some((c) => c.id === goal.id && this.isRefugeHeld(c.pos, raft.side))) raft.walkingTo = undefined;
     if (!raft.walkingTo) {
-      const near = refuges
+      const near = posts
         .map((c) => ({ c, d: dist(c.pos, raft.pos) }))
         .filter((x) => x.d < 1500)
-        .sort((a, b) => a.d - b.d)[0];
+        .sort((x, y) => x.d - y.d)
+        .find((x) => this.isRefugeHeld(x.c.pos, raft.side));
       if (!near) return undefined;
       raft.walkingTo = near.c;
       // Long enough to make it there on foot
