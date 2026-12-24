@@ -1,0 +1,3 @@
+#!/bin/sh
+# The whole test suite (about half a minute) before anything leaves this machine
+exec npm test
