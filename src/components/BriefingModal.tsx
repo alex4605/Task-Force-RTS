@@ -17,7 +17,8 @@ interface BriefingModalProps {
   onClose: () => void;
   intel: SectorIntel | null;
   onStart: () => void;
-  onQuickStart?: () => void;
+  /** Story campaign: says how it goes on from here. */
+  storyMode?: boolean;
 }
 
 export const BriefingModal: React.FC<BriefingModalProps> = ({
@@ -25,7 +26,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   onClose,
   intel,
   onStart,
-  onQuickStart,
+  storyMode = false,
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -43,7 +44,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="bg-[#071322] border border-[#1E3A5F] rounded-xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 font-mono text-xs text-slate-100">
+      <div className="bg-[#071322] border border-[#1E3A5F] rounded-xl max-w-xl w-full max-h-full overflow-y-auto p-6 shadow-2xl flex flex-col gap-4 font-mono text-xs text-slate-100">
         {/* Header Ribbon */}
         <div className="flex items-center justify-between border-b border-[#1E3A5F] pb-3">
           <div className="flex items-center gap-3">
@@ -68,6 +69,12 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {storyMode && (
+          <p className="text-[11px] leading-relaxed text-[#FFD54F]">
+            劇情戰役：擊沉敵方所有航艦並佔領全部據點即獲勝。獲勝後會自動結算，接著編組下一個時代的艦隊。
+          </p>
+        )}
 
         {/* Classification & Seal Badge */}
         <div className="flex items-center justify-between px-3 py-1.5 bg-[#0B1E34] border border-[#1E3A5F]/80 rounded text-[10px] text-[#80DEEA]">
@@ -159,24 +166,15 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           </ul>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap justify-end gap-2.5 pt-1">
-          {onQuickStart && (
-            <button
-              type="button"
-              onClick={onQuickStart}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-[#0B233A] hover:bg-[#14375A] border border-emerald-400/70 text-emerald-300 rounded font-mono font-bold text-xs transition-all active:scale-95 whitespace-nowrap"
-            >
-              <span>⚡ 立即投入作戰 (預設編制)</span>
-            </button>
-          )}
+        {/* Always in view, however short the window: the way on must not scroll away */}
+        <div className="flex justify-end sticky -bottom-6 -mx-6 -mb-6 px-6 py-4 bg-[#071322] border-t border-[#1E3A5F]">
           <button
             type="button"
             onClick={onStart}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#1976D2] to-[#0288D1] hover:from-[#2196F3] hover:to-[#039BE5] text-white rounded font-mono font-bold text-xs transition-all shadow-lg active:scale-95 whitespace-nowrap"
+            className="flex items-center gap-2 px-6 py-2.5 bg-[#1976D2] hover:bg-[#2196F3] text-white rounded font-mono font-bold text-sm transition-colors active:scale-95 whitespace-nowrap"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-300" />
-            <span>接受訓令 · 全軍展開作戰</span>
+            <span>立即投入作戰</span>
           </button>
         </div>
       </div>

@@ -3,7 +3,6 @@ import { GameEngine } from './game/engine';
 import { GameCanvas, CameraViewportState } from './components/GameCanvas';
 import { HUD } from './components/HUD';
 import { BriefingModal } from './components/BriefingModal';
-import { AirWingPrepModal } from './components/AirWingPrepModal';
 import { ArmamentModal } from './components/ArmamentModal';
 import { TacticalMapModal } from './components/TacticalMapModal';
 import { DockyardModal } from './components/DockyardModal';
@@ -22,7 +21,6 @@ import {
   GameScore,
   Era,
   Vector2D,
-  AirWingLoadout,
   CombatLogEntry,
   GroundUnit,
   RequisitionItem,
@@ -86,7 +84,6 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
 
   // Modal Dialogs
   const [isBriefingOpen, setIsBriefingOpen] = useState<boolean>(true);
-  const [isAirPrepOpen, setIsAirPrepOpen] = useState<boolean>(false);
   const [isArmamentOpen, setIsArmamentOpen] = useState<boolean>(false);
   const [isBattleLogOpen, setIsBattleLogOpen] = useState<boolean>(false);
   const [isCodexOpen, setIsCodexOpen] = useState<boolean>(false);
@@ -298,17 +295,6 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
     setActivePayloads({ ...engine.activePayloads });
   };
 
-  // Pre-Battle Air Wing Custom Loadout
-  const handleConfirmAirWingLoadout = (loadout: AirWingLoadout) => {
-    engine.applyAirWingLoadout(loadout);
-    setPlayerShips([...engine.playerShips]);
-    setAircraft([...engine.aircraft]);
-    setActivePayloads({ ...engine.activePayloads });
-    // Unpause simulation upon entering battle!
-    engine.isPaused = false;
-    setIsPaused(false);
-  };
-
   /** Starts a new battle in `newEra` at sector 1, with the story fleet if one is given. */
   const startBattle = (newEra: Era, fleet?: readonly string[]) => {
     engine.loadSector(1, newEra, undefined, fleet);
@@ -324,8 +310,7 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
     setActivePayloads({ ...engine.activePayloads });
     resetUiModesForTheater();
     syncEngineSnapshot();
-    setIsAirPrepOpen(dialog === 'airPrep');
-    setIsBriefingOpen(dialog === 'briefing');
+    setIsBriefingOpen(dialog !== null); // older saves can name a dialog that no longer exists
     setSettlement(null);
     setBattleStarted(true);
     setScreen('battle');
@@ -334,7 +319,7 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
   const captureSave = (slot: SaveSlot): SaveFile | null => {
     if (screen === 'fleet' && story) return fleetSaveFile(slot, story, engine.score, Date.now());
     if (!battleStarted) return null;
-    const dialog = isBriefingOpen ? 'briefing' : isAirPrepOpen ? 'airPrep' : null;
+    const dialog = isBriefingOpen ? 'briefing' : null;
     const camera = cameraViewport && { x: cameraViewport.x, y: cameraViewport.y };
     return battleSaveFile(slot, engine, { story, isStoryBattle, dialog, camera }, Date.now());
   };
@@ -447,7 +432,7 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
     setIntel(engine.sectorIntel);
     resetUiModesForTheater();
     syncEngineSnapshot();
-    setIsAirPrepOpen(true);
+    setIsBriefingOpen(true);
   };
 
   const handleRestart = () => {
@@ -627,7 +612,6 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
           setRadarLayerOn(engine.showRadarCoverage);
         }}
         onOpenDockyard={() => setIsDockyardOpen(true)}
-        onOpenAirPrep={() => setIsAirPrepOpen(true)}
         onOpenArmament={() => setIsArmamentOpen(true)}
         onOpenBattleLog={() => setIsBattleLogOpen(true)}
         onOpenCodex={() => setIsCodexOpen(true)}
@@ -699,28 +683,16 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
       {/* Tactical Operational Dispatch / Briefing */}
       <BriefingModal
         isOpen={isBriefingOpen}
+        storyMode={isStoryBattle}
         onClose={() => {
           setIsBriefingOpen(false);
         }}
         intel={intel}
         onStart={() => {
           setIsBriefingOpen(false);
-          setIsAirPrepOpen(true);
-        }}
-        onQuickStart={() => {
-          setIsBriefingOpen(false);
           engine.isPaused = false;
           setIsPaused(false);
         }}
-      />
-
-      {/* Pre-Battle Air Wing Loadout Preparation Modal */}
-      <AirWingPrepModal
-        isOpen={isAirPrepOpen}
-        onClose={() => setIsAirPrepOpen(false)}
-        era={era}
-        intel={intel}
-        onConfirmLoadout={handleConfirmAirWingLoadout}
       />
 
       {/* Mid-Battle Aircraft Armament / Payload Reconfiguration Modal */}

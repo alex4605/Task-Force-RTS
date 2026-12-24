@@ -99,7 +99,6 @@ interface HUDProps {
   radarLayerOn?: boolean;
   onToggleRadarLayer?: () => void;
   onOpenDockyard: () => void;
-  onOpenAirPrep: () => void;
   onOpenArmament: () => void;
   onOpenBattleLog?: () => void;
   onOpenCodex?: () => void;
@@ -274,7 +273,6 @@ export const HUD: React.FC<HUDProps> = ({
   radarLayerOn,
   onToggleRadarLayer,
   onOpenDockyard,
-  onOpenAirPrep,
   onOpenArmament,
   onOpenBattleLog,
   onOpenCodex,
@@ -666,15 +664,6 @@ export const HUD: React.FC<HUDProps> = ({
           >
             <Zap className="w-3.5 h-3.5 text-[#FFD54F]" />
             <span className="hidden min-[1800px]:inline">戰機掛載 (ARM)</span>
-          </button>
-
-          <button
-            onClick={onOpenAirPrep}
-            className="flex items-center gap-1.5 px-3 py-1 bg-[#0B1E34] hover:bg-[#153252] border border-[#80DEEA]/50 rounded text-xs font-mono text-[#80DEEA] font-semibold transition-colors"
-            title="調整戰鬥機、俯衝轟炸機與魚雷機數量比例"
-          >
-            <Sliders className="w-3.5 h-3.5 text-[#80DEEA]" />
-            <span className="hidden min-[1800px]:inline">機隊編制</span>
           </button>
 
           <button
