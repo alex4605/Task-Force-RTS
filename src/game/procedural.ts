@@ -1,6 +1,7 @@
 import { addEnemyPowCamp } from './pow';
 import { applyHistoricalAswFit } from './asw';
 import { spreadMainlandSites, spreadMainlandUnits } from './mainlandSites';
+import { ATOLL_RADII, FRIENDLY_BASE, OUTER_ISLAND_RADII, PLAYER_FLEET, addOuterIslandLand, atollAxis, atollSeed, planMap, stationEnemySubmarine } from './mapLayout';
 import { addIslandSettlements, addMainlandVillages, naturalizeCoast, naturalizeIslands } from './coastline';
 import { applyMainlandTemplate } from './terrain/theaters';
 import { OUTER_ISLANDS, STAGING_BASE, applyEraEquipment, applyEraPlaceNames } from './placeNames';
@@ -138,7 +139,7 @@ export function generateCoralAtoll(
   const strongholds: IslandStronghold[] = [];
 
   // Major axis orientation of the elongated atoll
-  const atollAngle = ((seed * 1.618) % 1) * Math.PI * 2;
+  const atollAngle = atollAxis(seed);
   const numOuterPoints = 48;
   const rMajor = baseRadius * 1.25;
   const rMinor = baseRadius * 0.78;
@@ -5034,14 +5035,15 @@ const SECTOR_NAMES = [
   'Okinawa Fortress Line · Operation Ten-Go 1945',
 ];
 
-export function generateSector(sectorNumber: number, era: Era = 'era1'): GeneratedSector {
+export function generateSector(sectorNumber: number, era: Era, mapSeed: number): GeneratedSector {
   // 放大地圖至 14,000 x 14,000，提供逼真海空作戰深遠縱深與戰術機動空間
   const worldSize = 14000;
   const islands: Island[] = [];
-  const seedBase = sectorNumber * 1337 + (era === 'era2' ? 777 : 42);
+  const seedBase = mapSeed;
+  const layout = planMap(era, mapSeed, worldSize);
 
   // 初始艦隊生成點 (美軍特遣艦隊於西南海域集結，以航向 045 東北朝向敵群島航進)
-  const playerSpawn: Vector2D = { x: 2600, y: 11400 };
+  const playerSpawn = PLAYER_FLEET;
 
   // 分布於戰區的要塞島嶼或大陸板塊
   if (era === 'era3' || era === 'era4' || era === 'era5') {
@@ -5119,83 +5121,10 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
 
     // 2個外海戰略長條形屏障島 (具備連續山脊、長條雨林帶與雙倍雷達/岸防設施)
     const [outer1, outer2] = OUTER_ISLANDS[era];
-    const outIsl1Name = outer1.name;
-    const outIsl2Name = outer2.name;
-    
-    const outIsland1 = generateOrganicIsland(
-      'island-wonsan',
-      outIsl1Name,
-      { x: 3800, y: 8600 },
-      520,
-      seedBase + 201,
-      era
-    );
-    // Add continuous ridge and forest belt to outer island 1
-    outIsland1.mountainRidges = [
-      {
-        id: 'wonsan-ridge',
-        spine: [
-          { x: 3600, y: 8850 },
-          { x: 3800, y: 8600 },
-          { x: 4000, y: 8350 },
-        ],
-        width: 140,
-        height: 195,
-        peaks: [{ pos: { x: 3800, y: 8600 }, elevation: 195, label: outer1.peak }],
-      },
-    ];
-    outIsland1.forestBelts = [
-      {
-        id: 'wonsan-forest',
-        density: 0.90,
-        biome: 'rainforest',
-        points: [
-          { x: 3650, y: 8900 },
-          { x: 3850, y: 8700 },
-          { x: 4050, y: 8400 },
-          { x: 3950, y: 8300 },
-          { x: 3750, y: 8550 },
-          { x: 3550, y: 8800 },
-        ],
-      },
-    ];
-
-    const outIsland2 = generateOrganicIsland(
-      'island-chodo',
-      outIsl2Name,
-      { x: 3200, y: 5200 },
-      460,
-      seedBase + 301,
-      era
-    );
-    outIsland2.mountainRidges = [
-      {
-        id: 'chodo-ridge',
-        spine: [
-          { x: 3050, y: 5400 },
-          { x: 3200, y: 5200 },
-          { x: 3350, y: 5000 },
-        ],
-        width: 130,
-        height: 180,
-        peaks: [{ pos: { x: 3200, y: 5200 }, elevation: 180, label: outer2.peak }],
-      },
-    ];
-    outIsland2.forestBelts = [
-      {
-        id: 'chodo-forest',
-        density: 0.88,
-        biome: 'palms',
-        points: [
-          { x: 3100, y: 5450 },
-          { x: 3250, y: 5250 },
-          { x: 3400, y: 5050 },
-          { x: 3300, y: 4950 },
-          { x: 3150, y: 5150 },
-          { x: 3000, y: 5350 },
-        ],
-      },
-    ];
+    const outIsland1 = generateOrganicIsland('island-wonsan', outer1.name, layout.islands[0], OUTER_ISLAND_RADII[0], seedBase + 201, era);
+    addOuterIslandLand(outIsland1, 0, outer1.peak, seedBase);
+    const outIsland2 = generateOrganicIsland('island-chodo', outer2.name, layout.islands[1], OUTER_ISLAND_RADII[1], seedBase + 301, era);
+    addOuterIslandLand(outIsland2, 1, outer2.peak, seedBase);
 
     islands.push(outIsland1, outIsland2);
   } else {
@@ -5211,32 +5140,17 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
             'Rabaul Caldera Fortress Lagoon (拉包爾破火山口要塞潟湖群)',
             'Santa Cruz Strategic Coral Atoll (聖克魯斯深水潟湖前哨環礁)',
           ];
-    const atollConfigs: { name: string; center: Vector2D; radius: number }[] = [
-      { name: atollNames[0], center: { x: 5000, y: 8800 }, radius: 1250 },
-      { name: atollNames[1], center: { x: 7400, y: 6200 }, radius: 1180 },
-      { name: atollNames[2], center: { x: 9200, y: 3800 }, radius: 1350 },
-      { name: atollNames[3], center: { x: 9800, y: 8200 }, radius: 1120 },
-    ];
-
-    for (let i = 0; i < atollConfigs.length; i++) {
-      const cfg = atollConfigs[i];
-      const jitterX = Math.sin(i * 19.3 + seedBase) * 120;
-      const jitterY = Math.cos(i * 23.7 + seedBase) * 120;
-      const center: Vector2D = {
-        x: Math.max(1600, Math.min(worldSize - 1600, cfg.center.x + jitterX)),
-        y: Math.max(1600, Math.min(worldSize - 1600, cfg.center.y + jitterY)),
-      };
-
+    for (let i = 0; i < atollNames.length; i++) {
       // Guadalcanal and Okinawa (high islands) and Iwo Jima (volcanic) have no lagoon; Santa Cruz (Nendo) sometimes not.
       // The Keramas' anchorage and Saipan's Tanapag lagoon keep theirs.
       const solid = i === 0 || (era === 'era2' && i === 3) || (i === 3 && Math.abs(Math.sin(seedBase * 7.13)) < 0.5);
       islands.push(
         generateCoralAtoll(
           `atoll-${i + 1}`,
-          cfg.name,
-          center,
-          cfg.radius,
-          seedBase + i * 137,
+          atollNames[i],
+          layout.islands[i],
+          ATOLL_RADII[i],
+          atollSeed(seedBase, i),
           era,
           solid
         )
@@ -5245,8 +5159,7 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
   }
 
   // 友軍前進後勤基地島嶼 (西南後方)
-  const friendlyBasePos: Vector2D = { x: 2000, y: 12400 };
-  const friendlyBase = generateFriendlyBaseIsland(friendlyBasePos, seedBase + 999, era);
+  const friendlyBase = generateFriendlyBaseIsland({ ...FRIENDLY_BASE }, seedBase + 999, era);
   islands.unshift(friendlyBase);
 
   // Natural coastlines (atolls did theirs before their reef passes were cut) and island villages
@@ -5255,7 +5168,7 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
   addIslandSettlements(islands, era, seedBase * 31 + 7);
   addMainlandVillages(islands, era, seedBase * 53 + 11);
   addEnemyPowCamp(islands, era);
-  spreadMainlandSites(islands);
+  spreadMainlandSites(islands, seedBase);
 
   // 初始友軍地面部隊
   const groundUnits: GroundUnit[] = [];
@@ -5302,14 +5215,13 @@ export function generateSector(sectorNumber: number, era: Era = 'era1'): Generat
   // 敵方主力艦隊 (OPFOR TASK FORCE BASED ON HISTORICAL COMBAT OPPONENTS)
   // ═══════════════════════════════════════════════════════════════════════
   const enemyShips: Ship[] = [];
-  const enemyCenter: Vector2D =
-    era === 'era3' || era === 'era4' || era === 'era5'
-      ? { x: 3600, y: 1600 }
-      : { x: 11400, y: 2600 };
+  const enemyCenter = layout.enemyFleet;
   const enemyHeading =
     era === 'era3' || era === 'era4' || era === 'era5'
       ? Math.PI * 0.45 // Heading Southeast into the gulf/strait
-      : (Math.PI * 3) / 4; addEnemyTaskForce(era, enemyShips, enemyCenter, enemyHeading);
+      : (Math.PI * 3) / 4;
+  addEnemyTaskForce(era, enemyShips, enemyCenter, enemyHeading);
+  stationEnemySubmarine(enemyShips, layout.submarineStation);
   addLagoonBoatBases(islands, enemyShips, era, seedBase * 17 + 3);
 
   applyEraPlaceNames(era, islands);

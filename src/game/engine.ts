@@ -22,6 +22,7 @@ import { AwardKind, Bundle, Economy, MOBILISATION, award, costOf, formatBundle, 
 import { airCardDelivery } from './airRequisition';
 import { airliftCargo, isAirliftPayload, isHeloLift } from './airlift';
 import { SOF_CAPTURE_BONUS, SOF_REVEAL_S, SOF_SABOTAGE_MULT, canSpotUnit, isSof, sofReconRange } from './sof';
+import { randomMapSeed } from './mapLayout';
 import { CasualtyLedger, Outcome, attritionOutcome, defeatOutcome, victoryOutcome } from './outcome';
 import { Escalation, STAGE_FLAVOUR, TIER_NAME, airEscalation, alliedEscalation, computeEscalation, ingressRoute, navalEscalation } from './escalation';
 import { BUILD_PREREQ, BuilderRequirement, BUILDER_RADIUS, buildRate, buildTime, builderRequirement, isEngineerType } from './construction';
@@ -217,6 +218,8 @@ const isPatriotBattery = (inst: Installation): boolean => /MIM-104|愛國者|Pat
 
 export class GameEngine {
   public sectorNumber: number = 1;
+  /** The map of this battle: the same era and seed always give the same map. */
+  public mapSeed = 1;
   public era: Era = 'era1';
   public worldSize: number = 4200;
   public islands: Island[] = [];
@@ -1227,10 +1230,11 @@ export class GameEngine {
     }
   }
 
-  public loadSector(sectorNum: number, era: Era = this.era) {
+  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed()) {
     this.sectorNumber = sectorNum;
     this.era = era;
-    const generated = generateSector(sectorNum, era);
+    this.mapSeed = mapSeed;
+    const generated = generateSector(sectorNum, era, mapSeed);
     this.constructionSites = [];
     this.rearPatrolManned = new Set();
     this.rearPatrolLost = {};
@@ -1246,7 +1250,7 @@ export class GameEngine {
     // The defenders' wire, trenches, traps and mines; whales out in the deep water
     this.fieldWorks = placeEnemyFieldWorks(this.islands, era);
     for (const isl of this.islands) for (const inst of isl.installations) initSettlement(inst);
-    this.whales = spawnWhales(this.islands, this.worldSize, era, sectorNum);
+    this.whales = spawnWhales(this.islands, this.worldSize, era, mapSeed);
     this.applyHistoricalInstallationRanges();
     this.friendlyBase = generated.friendlyBase;
     this.playerShips = generated.playerShips;

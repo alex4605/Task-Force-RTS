@@ -1,5 +1,6 @@
 import { GroundUnit, Installation, Island, Vector2D } from '../types/game';
 import { dist, isPointOnIslandLand } from './procedural';
+import { rng } from './terrain/noise';
 
 /**
  * Mainland maps (eras 3-5): the southern quarter of the front is ours and the allies', the rest
@@ -7,10 +8,12 @@ import { dist, isPointOnIslandLand } from './procedural';
  * one corner. The strongholds are staggered from the far north down to the line, each moving with
  * its garrison; other enemy works and the civil sites are laid on a jittered grid; coastal sites
  * (piers, wharves, ferries, radar pickets, airfields) stay on their stretch of coast.
+ * The map seed decides the order and the places, so no two battles meet the same defences.
  */
-export function spreadMainlandSites(islands: Island[]): void {
+export function spreadMainlandSites(islands: Island[], mapSeed: number): void {
   const main = islands.find((i) => i.isMainland);
   if (!main) return;
+  const rand = rng(mapSeed * 101 + 17);
   const SOUTH = 10500; // the southern quarter of the 14 km front
   const X0 = 5700;
   const X1 = 13500;
@@ -29,12 +32,19 @@ export function spreadMainlandSites(islands: Island[]): void {
   }
 
   // 2. Strongholds staggered evenly from north to the line, each with its garrison
-  const sh = [...(main.strongholds ?? [])].sort((a, b) => a.cpPos.y - b.cpPos.y);
+  const sh = [...(main.strongholds ?? [])];
+  for (let k = sh.length - 1; k > 0; k--) {
+    const j = Math.floor(rand() * (k + 1));
+    [sh[k], sh[j]] = [sh[j], sh[k]];
+  }
+  const airfields = main.installations.filter((i) => i.type === 'airfield');
+  const phase = rand();
   sh.forEach((h, k) => {
-    const ty = 1600 + ((SOUTH - 1900 - 1600) * (k + 0.5)) / Math.max(1, sh.length);
-    const tx = X0 + 900 + ((X1 - X0 - 1800) * ((k * 0.618 + 0.25) % 1));
+    const ty = 1600 + ((SOUTH - 1900 - 1600) * (k + 0.2 + rand() * 0.6)) / Math.max(1, sh.length);
+    const tx = X0 + 900 + ((X1 - X0 - 1800) * ((k * 0.618 + phase) % 1));
+    const free = (p: Vector2D) => onLand(p) && airfields.every((a) => dist(a.pos, p) > 900);
     let target = { x: tx, y: ty };
-    for (let r = 0; r < 1500 && !onLand(target); r += 100) target = { x: tx + r, y: ty };
+    for (let r = 100; r < 2000 && !free(target); r += 100) target = { x: tx + (tx < 9600 ? r : -r), y: ty };
     const d = { x: target.x - h.cpPos.x, y: target.y - h.cpPos.y };
     h.cpPos = target;
     for (const i of main.installations) if (i.strongholdId === h.id) i.pos = { x: i.pos.x + d.x, y: i.pos.y + d.y };
@@ -42,7 +52,7 @@ export function spreadMainlandSites(islands: Island[]): void {
 
   const fixed = () => main.installations.filter((i) => i.strongholdId || i.id.startsWith('player-') || fixedType(i));
   /** Lay `sites` on a jittered grid over a band of the front, clear of the fixed works. */
-  const layOut = (sites: Installation[], y0: number, y1: number, salt: number) => {
+  const layOut = (sites: Installation[], y0: number, y1: number) => {
     if (sites.length === 0) return;
     const w = X1 - X0;
     const h = y1 - y0;
@@ -52,8 +62,8 @@ export function spreadMainlandSites(islands: Island[]): void {
     const cells: Vector2D[] = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const jx = Math.sin((r * 31 + c * 17 + salt) * 12.9898) * 0.3;
-        const jy = Math.cos((r * 13 + c * 29 + salt) * 78.233) * 0.3;
+        const jx = (rand() - 0.5) * 0.7;
+        const jy = (rand() - 0.5) * 0.7;
         const p = { x: X0 + ((c + 0.5 + jx) * w) / cols, y: y0 + ((r + 0.5 + jy) * h) / rows };
         if (onLand(p) && keepOff.every((q) => dist(q, p) > 320)) cells.push(p);
       }
@@ -82,11 +92,11 @@ export function spreadMainlandSites(islands: Island[]): void {
 
   const loose = main.installations.filter((i) => !i.strongholdId && !i.id.startsWith('player-') && !fixedType(i));
   // 3. The enemy's works over the northern three quarters
-  layOut(loose.filter((i) => i.side === 'enemy' && !i.isCivilian), 500, SOUTH - 400, 1);
+  layOut(loose.filter((i) => i.side === 'enemy' && !i.isCivilian), 500, SOUTH - 400);
   // 4. Our and the allies' outlying works in the southern quarter
-  layOut(loose.filter((i) => i.side !== 'enemy' && !i.isCivilian), SOUTH + 100, 13400, 2);
+  layOut(loose.filter((i) => i.side !== 'enemy' && !i.isCivilian), SOUTH + 100, 13400);
   // 5. Civil sites over the whole front
-  layOut(loose.filter((i) => i.isCivilian), 500, 13400, 3);
+  layOut(loose.filter((i) => i.isCivilian), 500, 13400);
 
   // 6. Coastal and fixed works on the wrong side of the line move up or down their coast
   main.installations
