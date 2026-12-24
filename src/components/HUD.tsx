@@ -70,6 +70,7 @@ import {
   MapPin,
   Hammer,
   BookOpen,
+  Save,
 } from 'lucide-react';
 
 interface HUDProps {
@@ -86,6 +87,7 @@ interface HUDProps {
   /** Story campaign: the era follows the campaign and cannot be switched. */
   storyMode?: boolean;
   onOpenMenu?: () => void;
+  onOpenSaves?: () => void;
   selectedUnits: (Ship | Aircraft | GroundUnit)[];
   onLaunchModel: (model: AircraftModel, count?: number, payload?: AircraftPayloadType, carrierId?: string) => void;
   onOrderSelected: (type: 'move' | 'attack' | 'patrol' | 'rtb' | 'idle') => void;
@@ -260,6 +262,7 @@ export const HUD: React.FC<HUDProps> = ({
   onSetEra,
   storyMode = false,
   onOpenMenu,
+  onOpenSaves,
   selectedUnits,
   onLaunchModel,
   onOrderSelected,
@@ -736,6 +739,15 @@ export const HUD: React.FC<HUDProps> = ({
               <span className="hidden min-[1800px]:inline">戰區與時代</span>
             </button>
           )}
+
+          <button
+            onClick={onOpenSaves}
+            className="flex items-center gap-1.5 px-3 py-1 bg-[#0B1E34] hover:bg-[#153252] border border-emerald-500/60 rounded text-xs font-mono text-emerald-300 font-bold transition-colors"
+            title="存檔與讀檔（會暫停作戰）"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span className="hidden min-[1800px]:inline">存檔</span>
+          </button>
 
           {onOpenCodex && (
             <button

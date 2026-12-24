@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, BookOpen, Compass, Map as MapIcon, Play, RotateCcw } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, FolderOpen, Map as MapIcon, Play, RotateCcw } from 'lucide-react';
 import { STORY_ERAS, StoryCampaign } from '../game/story/storyCampaign';
 
 interface MainMenuProps {
@@ -8,6 +8,10 @@ interface MainMenuProps {
   /** That battle belongs to the story campaign: choosing a fleet again abandons it. */
   storyBattleWaiting: boolean;
   story: StoryCampaign | null;
+  /** The latest save, in words; null when there is none. */
+  latestSave: string | null;
+  onLoadLatest: () => void;
+  onOpenSaves: () => void;
   onResume: () => void;
   onStandalone: () => void;
   onNewStory: () => void;
@@ -17,10 +21,12 @@ interface MainMenuProps {
 const CARD = 'flex flex-col gap-3 bg-[#071322]/95 border border-[#1E3A5F] rounded-xl p-6 shadow-2xl';
 const PRIMARY =
   'flex items-center justify-center gap-2 px-5 py-2.5 bg-[#1976D2] hover:bg-[#2196F3] text-white rounded font-bold text-sm transition-colors active:scale-[0.98]';
+const RESUME =
+  'flex items-center justify-center gap-2 px-10 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-bold text-sm transition-colors active:scale-[0.98]';
 const SECONDARY =
   'flex items-center justify-center gap-2 px-5 py-2 bg-[#0B233A] hover:bg-[#14375A] border border-[#1E3A5F] text-[#90CAF9] rounded font-bold text-xs transition-colors active:scale-[0.98]';
 
-export const MainMenu: React.FC<MainMenuProps> = ({ canResume, storyBattleWaiting, story, onResume, onStandalone, onNewStory, onContinueStory }) => {
+export const MainMenu: React.FC<MainMenuProps> = ({ canResume, storyBattleWaiting, story, latestSave, onLoadLatest, onOpenSaves, onResume, onStandalone, onNewStory, onContinueStory }) => {
   const reached = story ? STORY_ERAS.findIndex((e) => e.era === story.era) : -1;
   return (
     <main
@@ -38,11 +44,25 @@ export const MainMenu: React.FC<MainMenuProps> = ({ canResume, storyBattleWaitin
           <p className="text-sm text-[#90CAF9]">從 1942 年的所羅門群島到冷戰終局的北海</p>
         </header>
 
-        {canResume && (
-          <button type="button" onClick={onResume} className={`${PRIMARY} self-center px-10 bg-emerald-700 hover:bg-emerald-600`}>
-            <Play className="w-4 h-4" />
-            繼續目前作戰
-          </button>
+        {(canResume || latestSave) && (
+          <div className="self-center flex flex-col items-stretch gap-2 text-center">
+            {canResume ? (
+              <button type="button" onClick={onResume} className={RESUME}>
+                <Play className="w-4 h-4" />
+                繼續目前作戰
+              </button>
+            ) : (
+              <button type="button" onClick={onLoadLatest} className={RESUME}>
+                <Play className="w-4 h-4" />
+                繼續上次遊戲
+              </button>
+            )}
+            {!canResume && <p className="text-[11px] text-slate-300">{latestSave}</p>}
+            <button type="button" onClick={onOpenSaves} className={SECONDARY}>
+              <FolderOpen className="w-3.5 h-3.5" />
+              讀取存檔
+            </button>
+          </div>
         )}
 
         <div className="grid md:grid-cols-2 gap-5">

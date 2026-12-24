@@ -122,7 +122,7 @@ describe('story campaign', () => {
 describe('story screens', () => {
   it('shows the fleet screen, the settlement and a locked era switch', () => {
     const c = newStoryCampaign();
-    expect(renderToString(<FleetSelectScreen story={c} onChange={nothing} onConfirm={nothing} onBack={nothing} />)).toContain('USS Hornet (CV-8)');
+    expect(renderToString(<FleetSelectScreen story={c} onChange={nothing} onConfirm={nothing} onBack={nothing} onOpenSaves={nothing} />)).toContain('USS Hornet (CV-8)');
     const e = storyBattle('era1', c.fleet);
     const over = (story: ReturnType<typeof settleEra> | 'defeat') =>
       renderToString(

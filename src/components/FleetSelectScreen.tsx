@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, Check, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Save, Star } from 'lucide-react';
 import { FLEET_GROUPS, FleetOption, fleetRoster } from '../game/story/fleetRoster';
 import { STORY_ERAS, StoryCampaign, fleetCost, suggestedFleet, toggleShip } from '../game/story/storyCampaign';
 import { ShipPreview } from './hud/ShipPreview';
@@ -9,6 +9,7 @@ interface FleetSelectScreenProps {
   onChange: (story: StoryCampaign) => void;
   onConfirm: () => void;
   onBack: () => void;
+  onOpenSaves: () => void;
 }
 
 const ShipCard: React.FC<{ option: FleetOption; chosen: boolean; affordable: boolean; onToggle: () => void }> = ({ option, chosen, affordable, onToggle }) => (
@@ -36,7 +37,7 @@ const ShipCard: React.FC<{ option: FleetOption; chosen: boolean; affordable: boo
 );
 
 /** Story campaign: which ships sail in this era. */
-export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onChange, onConfirm, onBack }) => {
+export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onChange, onConfirm, onBack, onOpenSaves }) => {
   const roster = fleetRoster(story.era);
   const cost = fleetCost(story.era, story.fleet);
   const left = story.budget - cost;
@@ -64,6 +65,14 @@ export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onC
             className="px-3 py-1.5 rounded border border-[#1E3A5F] bg-[#0B1E34] hover:bg-[#153252] text-[#90CAF9] font-bold"
           >
             全部移除
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSaves}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-emerald-500/60 bg-[#0B1E34] hover:bg-[#153252] text-emerald-300 font-bold"
+          >
+            <Save className="w-3.5 h-3.5" />
+            存檔
           </button>
         </div>
       </header>

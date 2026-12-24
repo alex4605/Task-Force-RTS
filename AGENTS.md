@@ -31,6 +31,7 @@ Task Force RTS：React 19 + TypeScript + Vite 的即時戰略遊戲，Canvas 2D 
 - 每幀呼叫 `engine.update(dt)`，所有計時都乘 `dt`；不要用 `setTimeout`，延遲動作用 `scheduledActions`。
 - 引擎物件是可變的，React 每 120 ms 取一次快照。改了島嶼／設施要 `islandsVersion++`，改了戰報要走 `addCombatLog`。
 - 換關時狀態在 `loadSector` 重設。新增的引擎欄位**一定**要在那裡清空，否則會帶到下一局。
+- 引擎的所有欄位都會進存檔（`src/game/save/`），只能放純資料、`Map`、`Set`；放函式或類別實例會讓存檔失敗。`scheduledActions` 不會存，超過幾秒的延遲要改用計時欄位。改變地圖生成會讓舊的戰鬥存檔失效；改變存檔格式要提高 `SAVE_VERSION`。
 - 地圖每局隨機（`mapLayout.ts` 依 `engine.mapSeed` 決定島嶼與艦隊位置）。不要寫死島嶼附近的座標，要從 `islands` 或 `installations` 取位置。
 - 每幀執行的程式碼：先做便宜的判斷（冷卻、距離平方），再做昂貴的（視線、A*、多邊形）。A* 必須節流。會成長的陣列要有清除條件。
 - 地圖深度格是 40 單位，導航格是 110 單位；兩者不一致時船會卡住，改航行邏輯後要跑 `npx vitest run tests/eras -t stuck`。
@@ -42,7 +43,7 @@ Task Force RTS：React 19 + TypeScript + Vite 的即時戰略遊戲，Canvas 2D 
 |---|---|
 | `npm run dev` | 開發伺服器（http://localhost:3000） |
 | `npm run check:fast` | 型別 + 防護檢查 |
-| `npm test` | 五個時代的模擬、繪圖、航行、資料表與畫面測試（約 40 秒） |
+| `npm test` | 五個時代的模擬、繪圖、航行、資料表與畫面測試（約 1.5 分鐘） |
 | `npx vitest run tests/eras/era3.test.ts` | 只測一個時代 |
 | `npm run check` | 全部，等同 CI |
 | `npm run guard -- --tighten` | 檔案變小後收緊上限 |
