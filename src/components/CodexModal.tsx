@@ -2,11 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Search, X } from 'lucide-react';
 import { Era, InstallationType } from '../types/game';
 import { CodexEntry, CodexKind, CodexSide, ERA_LABEL, SIDE_LABEL, codexEntries } from '../game/codex';
+import { ShipPreview } from './hud/ShipPreview';
 import { UnitPreviewCanvas } from './hud/UnitPreviewCanvas';
 import { drawInstallation } from '../game/render/installations/index';
 import { makeInstallation } from '../game/procedural';
-import { drawShipObjectPreview } from '../game/unitPreviewRenderer';
-import { Ship } from '../types/game';
 
 interface CodexModalProps {
   isOpen: boolean;
@@ -58,24 +57,6 @@ const SitePreview: React.FC<{ type: string; name: string; era: Era; width: numbe
   return <canvas ref={ref} style={{ width, height }} className="block shrink-0 rounded border border-[#1E3A5F]/90" aria-hidden="true" />;
 });
 SitePreview.displayName = 'SitePreview';
-
-/** A particular ship of the era's fleets, drawn with its own map artwork. */
-const ShipPreview: React.FC<{ ship: Ship; cacheKey: string; width: number; height: number }> = React.memo(({ ship, cacheKey, width, height }) => {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  useEffect(() => {
-    const cv = ref.current;
-    if (!cv) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = Math.round(width * dpr);
-    cv.height = Math.round(height * dpr);
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    ctx.scale(dpr, dpr);
-    drawShipObjectPreview(ctx, width, height, ship, cacheKey);
-  }, [ship, cacheKey, width, height]);
-  return <canvas ref={ref} style={{ width, height }} className="block shrink-0 rounded border border-[#1E3A5F]/90" aria-hidden="true" />;
-});
-ShipPreview.displayName = 'ShipPreview';
 
 const Preview: React.FC<{ e: CodexEntry; era: Era; w: number; h: number }> = ({ e, era, w, h }) => {
   if (e.ship) return <ShipPreview ship={e.ship} cacheKey={e.key} width={w} height={h} />;

@@ -10,6 +10,8 @@ import { DockyardModal } from './components/DockyardModal';
 import { BattleLogModal } from './components/BattleLogModal';
 import { CodexModal } from './components/CodexModal';
 import { GameOverModal } from './components/GameOverModal';
+import { MainMenu } from './components/MainMenu';
+import { FleetSelectScreen } from './components/FleetSelectScreen';
 import {
   Ship,
   Aircraft,
@@ -28,10 +30,24 @@ import {
   Sonobuoy,
 } from './types/game';
 import { getRequisitionCatalog } from './game/requisition';
-import { airfieldIntegrity, airfieldStatusLine } from './game/airfieldOps';
+import { airfieldCards, newScore, nextSpeed, selectedUnitsOf } from './engineViews';
 import { soundEngine } from './game/audio';
+import { isMidSalvo, restoreBattle } from './game/save/battleSave';
+import { OpeningDialog, SaveBody, SaveFile, SaveSlot, battleSaveFile, fleetSaveFile, isReadable } from './game/save/saveFile';
+import { SaveModal, describeSave } from './components/SaveModal';
+import { useDevHooks } from './useDevHooks';
+import { useSaves } from './useSaves';
+import { Settlement, StoryCampaign, advance, newStoryCampaign, settleEra } from './game/story/storyCampaign';
 
-export default function App() {
+type Screen = 'menu' | 'fleet' | 'battle';
+
+export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen }) {
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  // Story campaign progress, whether the battle on the engine belongs to it, and that battle's settlement
+  const [story, setStory] = useState<StoryCampaign | null>(null);
+  const [isStoryBattle, setIsStoryBattle] = useState<boolean>(false);
+  const [settlement, setSettlement] = useState<Settlement | null>(null);
+  const [battleStarted, setBattleStarted] = useState<boolean>(initialScreen === 'battle');
   const [era, setEra] = useState<Era>('era1');
   const engineRef = useRef<GameEngine | null>(null);
   if (!engineRef.current) {
@@ -158,6 +174,7 @@ export default function App() {
 
   // Sync React State from Engine tick (~8 Hz) - Pause-aware & dirty-checked
   useEffect(() => {
+    if (screen !== 'battle') return;
     const timer = setInterval(() => {
       const simAdvanced = engine.gameTime !== lastGameTimeRef.current;
       if (simAdvanced) {
@@ -205,6 +222,8 @@ export default function App() {
 
       if (engine.isVictory && !isGameOverOpen) {
         setIsVictory(true);
+        if (isStoryBattle && story) setSettlement(settleEra(story, engine.playerShips));
+        saves.autosave();
         setIsGameOverOpen(true);
       } else if (engine.isDefeat && !isGameOverOpen) {
         setIsVictory(false);
@@ -213,7 +232,7 @@ export default function App() {
     }, 120);
 
     return () => clearInterval(timer);
-  }, [engine, isGameOverOpen]);
+  }, [engine, screen, isGameOverOpen, isStoryBattle, story]);
 
   const resetUiModesForTheater = () => {
     setIsDesignatingCap(false);
@@ -290,7 +309,138 @@ export default function App() {
     setIsPaused(false);
   };
 
+  /** Starts a new battle in `newEra` at sector 1, with the story fleet if one is given. */
+  const startBattle = (newEra: Era, fleet?: readonly string[]) => {
+    engine.loadSector(1, newEra, undefined, fleet);
+    setIsStoryBattle(!!fleet);
+    showBattle('briefing');
+  };
+
+  /** Turns the screen to the battle now on the engine. */
+  const showBattle = (dialog: OpeningDialog) => {
+    setSectorNumber(engine.sectorNumber);
+    setEra(engine.era);
+    setIntel(engine.sectorIntel);
+    setActivePayloads({ ...engine.activePayloads });
+    resetUiModesForTheater();
+    syncEngineSnapshot();
+    setIsAirPrepOpen(dialog === 'airPrep');
+    setIsBriefingOpen(dialog === 'briefing');
+    setSettlement(null);
+    setBattleStarted(true);
+    setScreen('battle');
+  };
+
+  const captureSave = (slot: SaveSlot): SaveFile | null => {
+    if (screen === 'fleet' && story) return fleetSaveFile(slot, story, engine.score, Date.now());
+    if (!battleStarted) return null;
+    const dialog = isBriefingOpen ? 'briefing' : isAirPrepOpen ? 'airPrep' : null;
+    const camera = cameraViewport && { x: cameraViewport.x, y: cameraViewport.y };
+    return battleSaveFile(slot, engine, { story, isStoryBattle, dialog, camera }, Date.now());
+  };
+
+  const restoreSave = (body: SaveBody): string | null => {
+    resumeAfterSaves.current = false;
+    setStory(body.story);
+    setIsStoryBattle(body.isStoryBattle);
+    if (!body.battle) {
+      engine.score = { ...body.score };
+      setBattleStarted(false);
+      setIsGameOverOpen(false);
+      setScreen('fleet');
+      return null;
+    }
+    if (!restoreBattle(engine, body.battle)) {
+      setBattleStarted(false);
+      setScreen('menu');
+      return '遊戲更新後地圖已改變，這場作戰無法繼續';
+    }
+    showBattle(body.dialog);
+    if (body.camera) setExternalCameraTarget(body.camera);
+    setRadarLayerOn(engine.showRadarCoverage);
+    return null;
+  };
+
+  const isFighting = () => screen === 'battle' && !engine.isPaused && !engine.isVictory && !engine.isDefeat;
+  const saves = useSaves({
+    capture: captureSave,
+    restore: restoreSave,
+    autoSlot: isStoryBattle ? 'auto-story' : 'auto-single',
+    isFighting,
+    shouldWait: () => isMidSalvo(engine),
+  });
+
+  const latestSave = saves.saves.find(isReadable);
+
+  // The battle stands still while the save window is open, then goes on if it was running
+  const resumeAfterSaves = useRef(false);
+  const handleOpenSaves = () => {
+    resumeAfterSaves.current = isFighting();
+    if (screen === 'battle') engine.isPaused = true;
+    saves.open();
+  };
+  const handleCloseSaves = () => {
+    if (resumeAfterSaves.current) engine.isPaused = false;
+    saves.close();
+  };
+  const saveModal = saves.isOpen && (
+    <SaveModal
+      {...saves}
+      canSave={screen !== 'menu'}
+      replacesGame={screen !== 'menu' || battleStarted}
+      onSave={saves.save}
+      onLoad={saves.load}
+      onDelete={saves.remove}
+      onClose={handleCloseSaves}
+    />
+  );
+
+  const handleOpenMenu = () => {
+    if (!engine.isVictory && !engine.isDefeat) saves.autosave();
+    engine.isPaused = true;
+    setIsPaused(true);
+    setScreen('menu');
+  };
+
+  const handleResumeBattle = () => {
+    // The map view starts afresh: put the camera back where it was
+    if (cameraViewport) setExternalCameraTarget({ x: cameraViewport.x, y: cameraViewport.y });
+    setScreen('battle');
+  };
+
+  const handleStartStandalone = () => {
+    engine.score = newScore();
+    startBattle('era1');
+  };
+
+  const handleNewStory = () => {
+    setStory(newStoryCampaign());
+    engine.score = newScore();
+    openFleetSelect();
+  };
+
+  /** A story battle ends here: it could not be settled against a fleet chosen afterwards. */
+  const openFleetSelect = () => {
+    if (isStoryBattle) setBattleStarted(false);
+    setIsGameOverOpen(false);
+    setScreen('fleet');
+  };
+
   const handleNextSector = () => {
+    if (isStoryBattle) {
+      const next = settlement && advance(settlement);
+      setStory(next);
+      if (next) {
+        saves.store(fleetSaveFile('auto-story', next, engine.score, Date.now()));
+        openFleetSelect();
+      } else {
+        saves.remove('auto-story');
+        setBattleStarted(false);
+        setIsGameOverOpen(false);
+        setScreen('menu');
+      }
+      return;
+    }
     const nextSector = sectorNumber + 1;
     setSectorNumber(nextSector);
     engine.loadSector(nextSector, era);
@@ -301,52 +451,57 @@ export default function App() {
   };
 
   const handleRestart = () => {
-    setSectorNumber(1);
-    engine.score = {
-      enemyShipsSunk: 0,
-      enemyPlanesDowned: 0,
-      installationsDestroyed: 0,
-      sectorsCleared: 0,
-      totalScore: 0,
-      stars: 12,
-    };
-    engine.loadSector(1, era);
-    setIntel(engine.sectorIntel);
-    resetUiModesForTheater();
-    syncEngineSnapshot();
-    setIsBriefingOpen(true);
+    if (isStoryBattle) {
+      openFleetSelect();
+      return;
+    }
+    engine.score = newScore();
+    startBattle(era);
   };
 
-  const handleCycleSpeed = (delta: 1 | -1) => {
-    const steps = [0.5, 1.0, 2.0, 3.0];
-    const currentIdx = steps.indexOf(engine.gameSpeed);
-    const idx = currentIdx === -1 ? 1 : currentIdx;
-    const nextIdx = Math.max(0, Math.min(steps.length - 1, idx + delta));
-    handleSetGameSpeed(steps[nextIdx]);
-  };
+  const handleCycleSpeed = (delta: 1 | -1) => handleSetGameSpeed(nextSpeed(engine.gameSpeed, delta));
 
   const flagship = engine.getFlagship();
   const radarCoverage = radarLayerOn ? engine.getRadarCoverage() : undefined;
 
-  const selectedUnits: (Ship | Aircraft | GroundUnit)[] = [
-    ...playerShips.filter((s) => selectedUnitIds.includes(s.id)),
-    ...aircraft.filter((a) => selectedUnitIds.includes(a.id)),
-    ...groundUnits
-      .filter((u) => selectedUnitIds.includes(u.id) && u.side === 'player' && !u.isDestroyed)
-      .map((u) => {
-        // Keep the terrain readout current even while the game is paused
-        if (!u.embarkedInShipId) engine.refreshGroundTerrainInfo(u);
-        return u;
-      }),
-  ];
+  const selectedUnits = selectedUnitsOf(engine, playerShips, aircraft, groundUnits, selectedUnitIds);
 
-  // Dev builds only: hooks for the automated playtest and profiling scripts
-  useEffect(() => {
-    if (!import.meta.env.DEV) return;
-    const w = window as unknown as { __engine?: unknown; __camera?: (p: Vector2D) => void };
-    w.__engine = engine;
-    w.__camera = (p: Vector2D) => setExternalCameraTarget({ ...p });
-  }, [engine]);
+  useDevHooks(engine, setExternalCameraTarget);
+
+  if (screen === 'menu') {
+    return (
+      <>
+        <MainMenu
+          canResume={battleStarted}
+          latestSave={latestSave ? describeSave(latestSave) : null}
+          onLoadLatest={() => latestSave && saves.load(latestSave.slot)}
+          onOpenSaves={handleOpenSaves}
+          storyBattleWaiting={battleStarted && isStoryBattle}
+          story={story}
+          onResume={handleResumeBattle}
+          onStandalone={handleStartStandalone}
+          onNewStory={handleNewStory}
+          onContinueStory={openFleetSelect}
+        />
+        {saveModal}
+      </>
+    );
+  }
+
+  if (screen === 'fleet' && story) {
+    return (
+      <>
+        <FleetSelectScreen
+          story={story}
+          onChange={setStory}
+          onConfirm={() => startBattle(story.era, story.fleet)}
+          onBack={() => setScreen('menu')}
+          onOpenSaves={handleOpenSaves}
+        />
+        {saveModal}
+      </>
+    );
+  }
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#06101E] text-slate-100 select-none">
@@ -454,6 +609,9 @@ export default function App() {
         worldSize={engine.worldSize}
         era={era}
         onSetEra={handleSetEra}
+        storyMode={isStoryBattle}
+        onOpenMenu={handleOpenMenu}
+        onOpenSaves={handleOpenSaves}
         selectedUnits={selectedUnits}
         onLaunchModel={handleLaunchModel}
         onOrderSelected={handleOrderSelected}
@@ -507,16 +665,7 @@ export default function App() {
           setIslands([...engine.islands]);
           return success;
         }}
-        airfields={engine.getFriendlyAirfields().map((a) => ({
-          id: a.id,
-          name: a.name,
-          isHQ: a.id === engine.hqAirfieldId,
-          rotaryOnly: !!a.rotaryOnly,
-          planes: engine.getAirfieldPool(a.id),
-          repair: a.cratered?.progress,
-          integrity: airfieldIntegrity(a),
-          status: airfieldStatusLine(a),
-        }))}
+        airfields={airfieldCards(engine)}
         onTransferPlanes={(model, count, fromId, toId) => {
           engine.transferAircraft(model, count, fromId, toId);
           setAircraft([...engine.aircraft]);
@@ -640,8 +789,10 @@ export default function App() {
           casualties={engine.casualties}
           onNextSector={handleNextSector}
           onRestart={handleRestart}
+          story={isStoryBattle ? settlement ?? 'defeat' : undefined}
         />
       )}
+      {saveModal}
     </div>
   );
 }

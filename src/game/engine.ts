@@ -1,3 +1,6 @@
+import { banzaiWave } from './banzai';
+import { chosenFleet } from './story/fleetRoster';
+import { FLAGSHIP_TITLE } from './placeNames';
 import { groundWeaponMode, GroundWeaponMode } from './groundWeapons';
 import { rescueCrewOf } from './aircrew';
 import { ImpactEffect, ImpactSurface, impactFor, MAX_IMPACTS } from './impacts';
@@ -1229,7 +1232,8 @@ export class GameEngine {
     }
   }
 
-  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed()) {
+  /** `fleet`: roster ids of a story campaign's fleet; without it the era's standard task force sails. */
+  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed(), fleet?: readonly string[]) {
     this.sectorNumber = sectorNum;
     this.era = era;
     this.mapSeed = mapSeed;
@@ -1252,7 +1256,7 @@ export class GameEngine {
     this.whales = spawnWhales(this.islands, this.worldSize, era, mapSeed);
     this.applyHistoricalInstallationRanges();
     this.friendlyBase = generated.friendlyBase;
-    this.playerShips = generated.playerShips;
+    this.playerShips = fleet ? chosenFleet(era, generated.playerShips, fleet) : generated.playerShips;
     this.alliedShips = [];
     this.alliedOps = this.makeAlliedOps();
     this.enemyShips = generated.enemyShips;
@@ -1369,16 +1373,7 @@ export class GameEngine {
     this.lifeRafts = [];
 
     // Initial deployment combat log
-    const flagName =
-      this.era === 'era1'
-        ? '企業號 (CV-6 Enterprise)'
-        : this.era === 'era2'
-        ? '艾塞克斯號 (CV-9 Essex)'
-        : this.era === 'era3'
-        ? '奧里斯卡尼號 (CV-34 Oriskany SCB-27A)'
-        : this.era === 'era4'
-        ? '小鷹號 (CV-63 Kitty Hawk 超級航母)'
-        : '尼米茲號 (CVN-68 Nimitz 核動力超級航空母艦)';
+    const flagName = FLAGSHIP_TITLE[this.era];
     this.addCombatLog({
       category: 'air',
       sourceSide: 'player',
@@ -10623,6 +10618,13 @@ export class GameEngine {
   // 多據點 CP 肅清佔領與伏擊反撲判定 (Strongholds & CPs)
   // ══════════════════════════════════════════════════════════
 
+  private launchBanzai(sh: NonNullable<Island['strongholds']>[number], island: Island, wave: 1 | 2, aim: Vector2D) {
+    for (const u of banzaiWave(sh.cpPos, wave, aim, Date.now())) {
+      u.pos = this.groundSpawnOnLand(u.pos, island);
+      this.groundUnits.push(u);
+    }
+  }
+
   private updateStrongholds(dt: number) {
     for (const island of this.islands) {
       if (island.isFriendlyBase || !island.strongholds) continue;
@@ -10699,44 +10701,8 @@ export class GameEngine {
           // The garrison's last mass charge (as on Saipan, 7 July 1944): every man who can still
           // stand, from the cave headquarters and the rear, in two waves
           const target = friendlyTroopsNearCP[0].pos;
-          const WAVE1: { type: GroundUnitType; name: string }[] = [
-            { type: 'opfor_infantry_ambush', name: '玉碎突擊隊 (萬歲衝鋒)' },
-            { type: 'opfor_infantry_45', name: '殘存守備步兵 (萬歲衝鋒)' },
-            { type: 'opfor_infantry_45', name: '殘存守備步兵 (萬歲衝鋒)' },
-            { type: 'opfor_ija_banzai_45', name: '挺身斬込隊 (刺突爆雷)' },
-            { type: 'opfor_ija_banzai_45', name: '挺身斬込隊 (刺突爆雷)' },
-            { type: 'opfor_infantry_ambush', name: '傷兵與後勤人員 (竹槍 · 手榴彈)' },
-          ];
-          const WAVE2: { type: GroundUnitType; name: string }[] = [
-            { type: 'opfor_infantry_45', name: '第二波 萬歲衝鋒 步兵' },
-            { type: 'opfor_infantry_45', name: '第二波 萬歲衝鋒 步兵' },
-            { type: 'opfor_ija_banzai_45', name: '第二波 挺身斬込隊' },
-            { type: 'opfor_giyutai_45', name: '國民義勇隊 (竹槍)' },
-          ];
-          const charge = (wave: { type: GroundUnitType; name: string }[], tag: string) => {
-            const aim = (friendlyTroopsNearCP.find((u) => !u.isDestroyed) ?? friendlyTroopsNearCP[0]).pos;
-            wave.forEach((w, k) => {
-              const a = (k / wave.length) * Math.PI * 2;
-              const u = createGroundUnit(`banzai-${tag}-${Date.now()}-${k}`, w.type, w.name, 'enemy', 'era2', { x: sh.cpPos.x + Math.cos(a) * 70, y: sh.cpPos.y + Math.sin(a) * 70 });
-              u.pos = this.groundSpawnOnLand(u.pos, island);
-              u.isBanzaiCharging = true;
-              u.order = { type: 'move', targetPos: { ...aim } };
-              this.groundUnits.push(u);
-            });
-          };
-          charge(WAVE1, 'w1');
-          this.scheduleAction(25, () => {
-            if (sh.isCaptured) return;
-            charge(WAVE2, 'w2');
-            this.addCombatLog({
-              category: 'naval',
-              sourceSide: 'enemy',
-              sourceName: '守備司令官與殘存衛隊',
-              targetName: '我方登陸部隊',
-              actionType: 'recon_spotted',
-              text: `⚔️🔥【第二波萬歲衝鋒！】又一波殘存守軍與義勇隊從坑道與後方衝出，持竹槍與手榴彈撲向我軍陣線！`,
-            });
-          });
+          this.launchBanzai(sh, island, 1, target);
+          sh.secondBanzai = { delay: 25, aim: { ...target } };
 
           // All remaining defenders round the stronghold join the charge
           this.groundUnits
@@ -10753,6 +10719,19 @@ export class GameEngine {
             targetName: '我方登陸部隊',
             actionType: 'recon_spotted',
             text: `⚔️🔥【萬歲衝鋒！】「天皇陛下萬歲！」整個守備隊與後方人員一齊上刺刀，發動最後的大規模玉碎突擊（第二波將隨後湧出）！立即集中火力！`,
+          });
+        }
+
+        if (sh.secondBanzai && (sh.secondBanzai.delay -= dt) <= 0) {
+          this.launchBanzai(sh, island, 2, friendlyTroopsNearCP[0]?.pos ?? sh.secondBanzai.aim);
+          sh.secondBanzai = undefined;
+          this.addCombatLog({
+            category: 'naval',
+            sourceSide: 'enemy',
+            sourceName: '守備司令官與殘存衛隊',
+            targetName: '我方登陸部隊',
+            actionType: 'recon_spotted',
+            text: `⚔️🔥【第二波萬歲衝鋒！】又一波殘存守軍與義勇隊從坑道與後方衝出，持竹槍與手榴彈撲向我軍陣線！`,
           });
         }
 
