@@ -2024,6 +2024,8 @@ export interface IslandStronghold {
   garrisonIds: string[];
   hasTriggeredAmbush?: boolean;
   hasTriggeredBanzai?: boolean;
+  /** The banzai charge's second wave: seconds until it comes, and where it was first aimed. */
+  secondBanzai?: { delay: number; aim: Vector2D };
 }
 
 export interface ForestBelt {
