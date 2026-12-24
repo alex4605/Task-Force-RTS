@@ -10,6 +10,8 @@ import { DockyardModal } from './components/DockyardModal';
 import { BattleLogModal } from './components/BattleLogModal';
 import { CodexModal } from './components/CodexModal';
 import { GameOverModal } from './components/GameOverModal';
+import { MainMenu } from './components/MainMenu';
+import { FleetSelectScreen } from './components/FleetSelectScreen';
 import {
   Ship,
   Aircraft,
@@ -30,8 +32,17 @@ import {
 import { getRequisitionCatalog } from './game/requisition';
 import { airfieldIntegrity, airfieldStatusLine } from './game/airfieldOps';
 import { soundEngine } from './game/audio';
+import { Settlement, StoryCampaign, advance, newStoryCampaign, settleEra } from './game/story/storyCampaign';
 
-export default function App() {
+type Screen = 'menu' | 'fleet' | 'battle';
+
+export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen }) {
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  // Story campaign progress, whether the battle on the engine belongs to it, and that battle's settlement
+  const [story, setStory] = useState<StoryCampaign | null>(null);
+  const [isStoryBattle, setIsStoryBattle] = useState<boolean>(false);
+  const [settlement, setSettlement] = useState<Settlement | null>(null);
+  const [battleStarted, setBattleStarted] = useState<boolean>(initialScreen === 'battle');
   const [era, setEra] = useState<Era>('era1');
   const engineRef = useRef<GameEngine | null>(null);
   if (!engineRef.current) {
@@ -158,6 +169,7 @@ export default function App() {
 
   // Sync React State from Engine tick (~8 Hz) - Pause-aware & dirty-checked
   useEffect(() => {
+    if (screen !== 'battle') return;
     const timer = setInterval(() => {
       const simAdvanced = engine.gameTime !== lastGameTimeRef.current;
       if (simAdvanced) {
@@ -205,6 +217,7 @@ export default function App() {
 
       if (engine.isVictory && !isGameOverOpen) {
         setIsVictory(true);
+        if (isStoryBattle && story) setSettlement(settleEra(story, engine.playerShips));
         setIsGameOverOpen(true);
       } else if (engine.isDefeat && !isGameOverOpen) {
         setIsVictory(false);
@@ -213,7 +226,7 @@ export default function App() {
     }, 120);
 
     return () => clearInterval(timer);
-  }, [engine, isGameOverOpen]);
+  }, [engine, screen, isGameOverOpen, isStoryBattle, story]);
 
   const resetUiModesForTheater = () => {
     setIsDesignatingCap(false);
@@ -290,7 +303,77 @@ export default function App() {
     setIsPaused(false);
   };
 
+  /** Starts a new battle in `newEra` at sector 1, with the story fleet if one is given. */
+  const startBattle = (newEra: Era, fleet?: readonly string[]) => {
+    setSectorNumber(1);
+    setEra(newEra);
+    engine.loadSector(1, newEra, undefined, fleet);
+    setIntel(engine.sectorIntel);
+    setActivePayloads({ ...engine.activePayloads });
+    resetUiModesForTheater();
+    syncEngineSnapshot();
+    setIsAirPrepOpen(false);
+    setIsBriefingOpen(true);
+    setIsStoryBattle(!!fleet);
+    setSettlement(null);
+    setBattleStarted(true);
+    setScreen('battle');
+  };
+
+  const resetScore = () => {
+    engine.score = {
+      enemyShipsSunk: 0,
+      enemyPlanesDowned: 0,
+      installationsDestroyed: 0,
+      sectorsCleared: 0,
+      totalScore: 0,
+      stars: 12,
+    };
+  };
+
+  const handleOpenMenu = () => {
+    engine.isPaused = true;
+    setIsPaused(true);
+    setScreen('menu');
+  };
+
+  const handleResumeBattle = () => {
+    // The map view starts afresh: put the camera back where it was
+    if (cameraViewport) setExternalCameraTarget({ x: cameraViewport.x, y: cameraViewport.y });
+    setScreen('battle');
+  };
+
+  const handleStartStandalone = () => {
+    resetScore();
+    startBattle('era1');
+  };
+
+  const handleNewStory = () => {
+    setStory(newStoryCampaign());
+    resetScore();
+    openFleetSelect();
+  };
+
+  /** A story battle ends here: it could not be settled against a fleet chosen afterwards. */
+  const openFleetSelect = () => {
+    if (isStoryBattle) setBattleStarted(false);
+    setIsGameOverOpen(false);
+    setScreen('fleet');
+  };
+
   const handleNextSector = () => {
+    if (isStoryBattle) {
+      const next = settlement && advance(settlement);
+      setStory(next);
+      if (next) {
+        openFleetSelect();
+      } else {
+        setBattleStarted(false);
+        setIsGameOverOpen(false);
+        setScreen('menu');
+      }
+      return;
+    }
     const nextSector = sectorNumber + 1;
     setSectorNumber(nextSector);
     engine.loadSector(nextSector, era);
@@ -301,20 +384,12 @@ export default function App() {
   };
 
   const handleRestart = () => {
-    setSectorNumber(1);
-    engine.score = {
-      enemyShipsSunk: 0,
-      enemyPlanesDowned: 0,
-      installationsDestroyed: 0,
-      sectorsCleared: 0,
-      totalScore: 0,
-      stars: 12,
-    };
-    engine.loadSector(1, era);
-    setIntel(engine.sectorIntel);
-    resetUiModesForTheater();
-    syncEngineSnapshot();
-    setIsBriefingOpen(true);
+    if (isStoryBattle) {
+      openFleetSelect();
+      return;
+    }
+    resetScore();
+    startBattle(era);
   };
 
   const handleCycleSpeed = (delta: 1 | -1) => {
@@ -347,6 +422,31 @@ export default function App() {
     w.__engine = engine;
     w.__camera = (p: Vector2D) => setExternalCameraTarget({ ...p });
   }, [engine]);
+
+  if (screen === 'menu') {
+    return (
+      <MainMenu
+        canResume={battleStarted}
+        storyBattleWaiting={battleStarted && isStoryBattle}
+        story={story}
+        onResume={handleResumeBattle}
+        onStandalone={handleStartStandalone}
+        onNewStory={handleNewStory}
+        onContinueStory={openFleetSelect}
+      />
+    );
+  }
+
+  if (screen === 'fleet' && story) {
+    return (
+      <FleetSelectScreen
+        story={story}
+        onChange={setStory}
+        onConfirm={() => startBattle(story.era, story.fleet)}
+        onBack={() => setScreen('menu')}
+      />
+    );
+  }
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#06101E] text-slate-100 select-none">
@@ -454,6 +554,8 @@ export default function App() {
         worldSize={engine.worldSize}
         era={era}
         onSetEra={handleSetEra}
+        storyMode={isStoryBattle}
+        onOpenMenu={handleOpenMenu}
         selectedUnits={selectedUnits}
         onLaunchModel={handleLaunchModel}
         onOrderSelected={handleOrderSelected}
@@ -640,6 +742,7 @@ export default function App() {
           casualties={engine.casualties}
           onNextSector={handleNextSector}
           onRestart={handleRestart}
+          story={isStoryBattle ? settlement ?? 'defeat' : undefined}
         />
       )}
     </div>

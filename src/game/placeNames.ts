@@ -140,6 +140,15 @@ const RENAME: Record<ColdWarEra, Record<string, string>> = {
   },
 };
 
+/** The standard task force's flagship, as the opening dispatch names her. */
+export const FLAGSHIP_TITLE: Record<Era, string> = {
+  era1: '企業號 (CV-6 Enterprise)',
+  era2: '艾塞克斯號 (CV-9 Essex)',
+  era3: '奧里斯卡尼號 (CV-34 Oriskany SCB-27A)',
+  era4: '小鷹號 (CV-63 Kitty Hawk 超級航母)',
+  era5: '尼米茲號 (CVN-68 Nimitz 核動力超級航空母艦)',
+};
+
 /** The rear staging island in the south-west, per theatre. */
 export const STAGING_BASE: Record<Era, { island: string; airfield: string }> = {
   era1: { island: 'Espiritu Santo Staging Base (聖埃斯皮里圖 友軍前線後勤與空軍基地)', airfield: '友軍前進航空基地 (Espiritu Santo Bomber Field No.1)' },

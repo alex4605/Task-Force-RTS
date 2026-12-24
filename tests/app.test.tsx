@@ -14,8 +14,14 @@ import { ERAS, newBattle } from './sim';
 const nothing = () => undefined;
 
 describe('screens', () => {
-  it('starts on the briefing with the HUD behind it', () => {
+  it('starts on the main menu with both modes', () => {
     const html = renderToString(<App />);
+    expect(html).toContain('開始獨立戰役');
+    expect(html).toContain('開始劇情戰役');
+  });
+
+  it('opens a battle on the briefing with the HUD behind it', () => {
+    const html = renderToString(<App initialScreen="battle" />);
     expect(html).toContain('立即投入作戰');
     expect(html).toContain('特遣艦隊 RTS');
   });

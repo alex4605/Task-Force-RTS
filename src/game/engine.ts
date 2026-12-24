@@ -1,3 +1,5 @@
+import { chosenFleet } from './story/fleetRoster';
+import { FLAGSHIP_TITLE } from './placeNames';
 import { groundWeaponMode, GroundWeaponMode } from './groundWeapons';
 import { rescueCrewOf } from './aircrew';
 import { ImpactEffect, ImpactSurface, impactFor, MAX_IMPACTS } from './impacts';
@@ -1229,7 +1231,8 @@ export class GameEngine {
     }
   }
 
-  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed()) {
+  /** `fleet`: roster ids of a story campaign's fleet; without it the era's standard task force sails. */
+  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed(), fleet?: readonly string[]) {
     this.sectorNumber = sectorNum;
     this.era = era;
     this.mapSeed = mapSeed;
@@ -1252,7 +1255,7 @@ export class GameEngine {
     this.whales = spawnWhales(this.islands, this.worldSize, era, mapSeed);
     this.applyHistoricalInstallationRanges();
     this.friendlyBase = generated.friendlyBase;
-    this.playerShips = generated.playerShips;
+    this.playerShips = fleet ? chosenFleet(era, generated.playerShips, fleet) : generated.playerShips;
     this.alliedShips = [];
     this.alliedOps = this.makeAlliedOps();
     this.enemyShips = generated.enemyShips;
@@ -1369,16 +1372,7 @@ export class GameEngine {
     this.lifeRafts = [];
 
     // Initial deployment combat log
-    const flagName =
-      this.era === 'era1'
-        ? '企業號 (CV-6 Enterprise)'
-        : this.era === 'era2'
-        ? '艾塞克斯號 (CV-9 Essex)'
-        : this.era === 'era3'
-        ? '奧里斯卡尼號 (CV-34 Oriskany SCB-27A)'
-        : this.era === 'era4'
-        ? '小鷹號 (CV-63 Kitty Hawk 超級航母)'
-        : '尼米茲號 (CVN-68 Nimitz 核動力超級航空母艦)';
+    const flagName = FLAGSHIP_TITLE[this.era];
     this.addCombatLog({
       category: 'air',
       sourceSide: 'player',

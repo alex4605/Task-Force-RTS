@@ -41,6 +41,7 @@ import { MiniRadar } from './hud/MiniRadar';
 import { ActiveArmamentTrayState, ArmamentTrayModal } from './hud/ArmamentTrayModal';
 import { SelectedUnitsPanel } from './hud/SelectedUnitsPanel';
 import { BUILDER_LABEL, BUILDER_RADIUS, builderRequirement } from '../game/construction';
+import { EraTabs } from './hud/EraTabs';
 import { UnitPreviewCanvas } from './hud/UnitPreviewCanvas';
 import { BUILD_PREREQ, buildTime } from '../game/construction';
 import { isRotaryOrVstol } from '../game/aircrew';
@@ -82,6 +83,9 @@ interface HUDProps {
   worldSize: number;
   era: Era;
   onSetEra: (era: Era) => void;
+  /** Story campaign: the era follows the campaign and cannot be switched. */
+  storyMode?: boolean;
+  onOpenMenu?: () => void;
   selectedUnits: (Ship | Aircraft | GroundUnit)[];
   onLaunchModel: (model: AircraftModel, count?: number, payload?: AircraftPayloadType, carrierId?: string) => void;
   onOrderSelected: (type: 'move' | 'attack' | 'patrol' | 'rtb' | 'idle') => void;
@@ -254,6 +258,8 @@ export const HUD: React.FC<HUDProps> = ({
   worldSize,
   era,
   onSetEra,
+  storyMode = false,
+  onOpenMenu,
   selectedUnits,
   onLaunchModel,
   onOrderSelected,
@@ -523,73 +529,17 @@ export const HUD: React.FC<HUDProps> = ({
       <header className="shrink-0 z-30 pointer-events-auto bg-[#071322]/95 backdrop-blur-md border border-[#1E3A5F] rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shadow-2xl">
         {/* Zone 1: Wordmark & Era Indicator */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <div className="flex items-center gap-2">
+          <button type="button" onClick={onOpenMenu} title="暫停並回到主選單" className="flex items-center gap-2 rounded px-1 hover:bg-[#153252] transition-colors">
             <Compass className="w-5 h-5 text-[#80DEEA]" />
             <span className="font-mono font-bold tracking-wider text-sm text-[#E0F7FA] whitespace-nowrap">
               特遣艦隊 RTS
             </span>
-          </div>
+            <span className="text-[10px] font-mono text-[#90CAF9] border border-[#1E3A5F] rounded px-1 whitespace-nowrap">主選單</span>
+          </button>
 
           <div className="h-4 w-px bg-[#1E3A5F]" />
 
-          {/* Era Selector Switch: Era 1 / Era 2 / Era 3 */}
-          <div className="flex items-center bg-[#0B1E34] border border-[#1E3A5F] rounded p-0.5 text-xs font-mono">
-            <button
-              onClick={() => onSetEra('era1')}
-              className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap font-bold ${
-                era === 'era1'
-                  ? 'bg-[#1976D2] text-white shadow-sm'
-                  : 'text-[#90CAF9] hover:text-white'
-              }`}
-              title="時代一：二戰太平洋開戰 (珊瑚海／中途島／瓜達康納爾)"
-            >
-              時代一<span className="hidden min-[1800px]:inline"> (1942)</span>
-            </button>
-            <button
-              onClick={() => onSetEra('era2')}
-              className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap font-bold ${
-                era === 'era2'
-                  ? 'bg-[#1976D2] text-white shadow-sm'
-                  : 'text-[#90CAF9] hover:text-white'
-              }`}
-              title="時代二：快速航母特遣艦隊 (馬里亞納／雷伊泰灣／沖繩決戰)"
-            >
-              時代二<span className="hidden min-[1800px]:inline"> (1944-45)</span>
-            </button>
-            <button
-              onClick={() => onSetEra('era3')}
-              className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap font-bold ${
-                era === 'era3'
-                  ? 'bg-gradient-to-r from-cyan-600 to-blue-700 text-white shadow-sm border border-cyan-400/60'
-                  : 'text-[#90CAF9] hover:text-white'
-              }`}
-              title="時代三：冷戰與噴射時代 (第七艦隊／米格走廊／興南撤退)"
-            >
-              時代三<span className="hidden min-[1800px]:inline"> (1950-53)</span>
-            </button>
-            <button
-              onClick={() => onSetEra('era4')}
-              className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap font-bold ${
-                era === 'era4'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-sm border border-emerald-400/60 ring-1 ring-emerald-400'
-                  : 'text-[#90CAF9] hover:text-white'
-              }`}
-              title="時代四：冷戰超音速與越戰風暴 (東京灣／小鷹號超級航母／空空反輻射飛彈／直升機垂直包圍)"
-            >
-              時代四<span className="hidden min-[1800px]:inline"> (1965-73)</span>
-            </button>
-            <button
-              onClick={() => onSetEra('era5')}
-              className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap font-bold ${
-                era === 'era5'
-                  ? 'bg-gradient-to-r from-red-700 via-rose-700 to-amber-700 text-white shadow-sm border border-amber-300 ring-1 ring-amber-400'
-                  : 'text-[#90CAF9] hover:text-white'
-              }`}
-              title="時代五：冷戰終局與大洋決戰 (尼米茲核航母／神盾巡洋艦／CIWS近迫防禦／魚叉與花崗岩超音速反艦／反飛彈攔截)"
-            >
-              時代五<span className="hidden min-[1800px]:inline"> (1973-91)</span>
-            </button>
-          </div>
+          <EraTabs era={era} onSetEra={onSetEra} locked={storyMode} />
         </div>
 
         {/* Zone 2: Tactical Time Pacing & Navigation Controls */}
@@ -776,14 +726,16 @@ export const HUD: React.FC<HUDProps> = ({
             <span className="hidden min-[1800px]:inline">{activePlacementItem ? '正在戳記中' : '工事建築 (F3)'}</span>
           </button>
 
-          <button
-            onClick={onOpenDockyard}
-            className="flex items-center gap-1.5 px-3 py-1 bg-[#0B1E34] hover:bg-[#153252] border border-[#1E3A5F] rounded text-xs font-mono text-[#FFD54F] transition-colors"
-            title="戰區與時代選擇"
-          >
-            <Wrench className="w-3.5 h-3.5 text-[#FFD54F]" />
-            <span className="hidden min-[1800px]:inline">戰區與時代</span>
-          </button>
+          {!storyMode && (
+            <button
+              onClick={onOpenDockyard}
+              className="flex items-center gap-1.5 px-3 py-1 bg-[#0B1E34] hover:bg-[#153252] border border-[#1E3A5F] rounded text-xs font-mono text-[#FFD54F] transition-colors"
+              title="戰區與時代選擇"
+            >
+              <Wrench className="w-3.5 h-3.5 text-[#FFD54F]" />
+              <span className="hidden min-[1800px]:inline">戰區與時代</span>
+            </button>
+          )}
 
           {onOpenCodex && (
             <button

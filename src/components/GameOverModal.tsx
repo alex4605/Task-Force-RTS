@@ -1,6 +1,8 @@
 import React from 'react';
 import { CasualtiesReport, GameScore, SectorIntel } from '../types/game';
 import { Outcome } from '../game/outcome';
+import { STORY_ERAS, Settlement } from '../game/story/storyCampaign';
+import { StorySettlement } from './StorySettlement';
 import { Trophy, Skull, RotateCcw, ArrowRight, Award, Star, Handshake } from 'lucide-react';
 
 interface GameOverModalProps {
@@ -11,6 +13,8 @@ interface GameOverModalProps {
   casualties: CasualtiesReport;
   onNextSector: () => void;
   onRestart: () => void;
+  /** Story campaign: the settlement after a win, or 'defeat'; absent in a standalone battle. */
+  story?: Settlement | 'defeat';
 }
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
@@ -21,7 +25,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   casualties,
   onNextSector,
   onRestart,
+  story,
 }) => {
+  const settlement = story && story !== 'defeat' ? story : null;
+  const nextStoryEra = STORY_ERAS.find((e) => e.era === settlement?.nextEra);
   const tone = outcome?.tone ?? (isVictory ? 'victory' : 'defeat');
   const titleColor = tone === 'victory' ? 'text-[#81C784]' : tone === 'draw' ? 'text-[#FFD54F]' : 'text-[#E57373]';
   const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -33,7 +40,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="bg-[#071322] border border-[#1E3A5F] rounded-xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-5 font-mono text-xs animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-[#071322] border border-[#1E3A5F] rounded-xl max-w-lg w-full max-h-full overflow-y-auto p-6 shadow-2xl flex flex-col gap-5 font-mono text-xs animate-in fade-in zoom-in-95 duration-150">
         {/* Header Banner */}
         <div className="text-center space-y-1.5">
           <div className="flex justify-center mb-2">
@@ -63,6 +70,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 : '旗艦蒙受致命毀滅性重創傾覆沉沒，特遣作戰中斷。')}
           </div>
         </div>
+
+        {settlement && <StorySettlement settlement={settlement} />}
+        {settlement && !nextStoryEra && (
+          <p className="text-center text-sm font-bold text-[#FFD54F]">五個時代全數完成，劇情戰役結束！</p>
+        )}
+        {story === 'defeat' && (
+          <p className="text-center text-[11px] text-slate-300">本時代的資源不會扣除，可以重新編組艦隊再戰。</p>
+        )}
 
         {/* Force balance: what each side lost of what it committed */}
         {outcome && (
@@ -139,13 +154,13 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex justify-end gap-3 pt-1">
+        <div className="flex justify-end gap-3 sticky -bottom-6 -mx-6 -mb-6 px-6 py-4 bg-[#071322] border-t border-[#1E3A5F]">
           {isVictory ? (
             <button
               onClick={onNextSector}
               className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-[#1976D2] to-[#00E676] hover:from-[#2196F3] hover:to-[#00C853] text-[#06101E] font-mono font-bold rounded shadow-lg transition-transform active:scale-95"
             >
-              <span>晉級下一作戰分區 (NEXT SECTOR)</span>
+              <span>{!settlement ? '晉級下一作戰分區 (NEXT SECTOR)' : nextStoryEra ? `編組${nextStoryEra.title}艦隊` : '回到主選單'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : (
@@ -154,7 +169,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               className="flex items-center gap-2 px-6 py-2.5 bg-[#C62828] hover:bg-[#B71C1C] text-white font-mono font-bold rounded shadow-lg transition-transform active:scale-95"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>重新啟動本關作戰 (RETRY SECTOR)</span>
+              <span>{story ? '重新編組艦隊再戰' : '重新啟動本關作戰 (RETRY SECTOR)'}</span>
             </button>
           )}
         </div>
