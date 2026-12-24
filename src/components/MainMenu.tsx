@@ -30,7 +30,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ canResume, storyBattleWaitin
   const reached = story ? STORY_ERAS.findIndex((e) => e.era === story.era) : -1;
   return (
     <main
-      className="w-screen h-screen overflow-y-auto text-slate-100 font-mono select-none"
+      className="w-screen h-dvh overflow-y-auto text-slate-100 font-mono select-none"
       style={{
         backgroundColor: '#050d18',
         backgroundImage:
@@ -86,7 +86,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ canResume, storyBattleWaitin
               劇情戰役模式
             </h2>
             <p className="text-xs leading-relaxed text-slate-300 grow">
-              自己挑選艦隊，依序打完五個時代。每次結算時，倖存的艦艇會折算成資源，用來編組下一個時代的艦隊。
+              自己挑選艦隊與艦載機，依序打完五個時代。每次結算時，倖存的艦艇會折算成資源，用來編組下一個時代的艦隊。
             </p>
             <ol className="flex gap-1.5" aria-label="戰役進度">
               {STORY_ERAS.map((e, i) => (

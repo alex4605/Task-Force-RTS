@@ -1,5 +1,5 @@
 import { banzaiWave } from './banzai';
-import { chosenFleet } from './story/fleetRoster';
+import { FleetOrder, chosenFleet } from './story/fleetRoster';
 import { FLAGSHIP_TITLE } from './placeNames';
 import { groundWeaponMode, GroundWeaponMode } from './groundWeapons';
 import { rescueCrewOf } from './aircrew';
@@ -1231,8 +1231,8 @@ export class GameEngine {
     }
   }
 
-  /** `fleet`: roster ids of a story campaign's fleet; without it the era's standard task force sails. */
-  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed(), fleet?: readonly string[]) {
+  /** `fleet`: a story campaign's fleet; without it the era's standard task force sails. */
+  public loadSector(sectorNum: number, era: Era = this.era, mapSeed: number = randomMapSeed(), fleet?: FleetOrder) {
     this.sectorNumber = sectorNum;
     this.era = era;
     this.mapSeed = mapSeed;

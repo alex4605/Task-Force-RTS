@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Save, Star } from 'lucide-react';
 import { FLEET_GROUPS, FleetOption, fleetRoster } from '../game/story/fleetRoster';
 import { STORY_ERAS, StoryCampaign, fleetCost, suggestedFleet, toggleShip } from '../game/story/storyCampaign';
+import { AirWingPanel } from './AirWingPanel';
 import { ShipPreview } from './hud/ShipPreview';
 
 interface FleetSelectScreenProps {
@@ -36,8 +37,12 @@ const ShipCard: React.FC<{ option: FleetOption; chosen: boolean; affordable: boo
   </button>
 );
 
-/** Story campaign: which ships sail in this era. */
+const STEPS = ['選擇艦艇', '編排艦載機', '出航作戰'];
+const TOOL = 'px-3 py-1.5 rounded border border-[#1E3A5F] bg-[#0B1E34] hover:bg-[#153252] text-[#90CAF9] font-bold';
+
+/** Story campaign: which ships sail in this era, then with which aircraft. */
 export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onChange, onConfirm, onBack, onOpenSaves }) => {
+  const [step, setStep] = useState<0 | 1>(0);
   const roster = fleetRoster(story.era);
   const cost = fleetCost(story.era, story.fleet);
   const left = story.budget - cost;
@@ -45,27 +50,40 @@ export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onC
   const noLanding = !roster.some((o) => o.group === 'amphibious' && story.fleet.includes(o.id));
 
   return (
-    <main className="w-screen h-screen flex flex-col bg-[#050d18] text-slate-100 font-mono text-xs select-none">
+    <main className="w-screen h-dvh flex flex-col bg-[#050d18] text-slate-100 font-mono text-xs select-none">
       <header className="shrink-0 border-b border-[#1E3A5F] bg-[#071322] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-[11px] text-[#FFD54F] font-bold">{`劇情戰役 · ${era.title}（${era.years}）`}</div>
           <h1 className="text-xl font-bold text-[#E0F7FA]">編組你的艦隊</h1>
         </div>
+        <ol className="flex items-center gap-2" aria-label="步驟">
+          {STEPS.map((name, i) => (
+            <li
+              key={name}
+              aria-current={i === step ? 'step' : undefined}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded border font-bold ${
+                i === step ? 'border-[#FFD54F] text-[#FFD54F]' : i < step ? 'border-emerald-500/60 text-emerald-300' : 'border-[#1E3A5F] text-[#90CAF9]/80'
+              }`}
+            >
+              {`${i + 1}. ${name}`}
+            </li>
+          ))}
+        </ol>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onChange({ ...story, fleet: suggestedFleet(story.era, story.budget) })}
-            className="px-3 py-1.5 rounded border border-[#1E3A5F] bg-[#0B1E34] hover:bg-[#153252] text-[#90CAF9] font-bold"
-          >
-            建議編制
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange({ ...story, fleet: roster.filter((o) => o.flagship).map((o) => o.id) })}
-            className="px-3 py-1.5 rounded border border-[#1E3A5F] bg-[#0B1E34] hover:bg-[#153252] text-[#90CAF9] font-bold"
-          >
-            全部移除
-          </button>
+          {step === 0 ? (
+            <>
+              <button type="button" onClick={() => onChange({ ...story, fleet: suggestedFleet(story.era, story.budget) })} className={TOOL}>
+                建議編制
+              </button>
+              <button type="button" onClick={() => onChange({ ...story, fleet: roster.filter((o) => o.flagship).map((o) => o.id) })} className={TOOL}>
+                全部移除
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => onChange({ ...story, wings: undefined })} className={TOOL}>
+              還原標準編制
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSaves}
@@ -77,24 +95,30 @@ export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onC
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-        <p className="text-slate-300 leading-relaxed max-w-3xl">
-          點選艦艇編入或移出艦隊。只有這裡選的艦艇會在結算時依剩餘耐久折算成下一時代的資源；戰鬥中叫來的增援不計入。沒用完的資源會保留。
-        </p>
-        {FLEET_GROUPS.map((g) => {
-          const options = roster.filter((o) => o.group === g.id);
-          if (options.length === 0) return null;
-          return (
-            <section key={g.id}>
-              <h2 className="text-[13px] font-bold text-[#80DEEA] mb-2">{g.label}</h2>
-              <div className="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(218px,1fr))]">
-                {options.map((o) => (
-                  <ShipCard key={o.id} option={o} chosen={story.fleet.includes(o.id)} affordable={o.price <= left} onToggle={() => onChange(toggleShip(story, o.id))} />
-                ))}
-              </div>
-            </section>
-          );
-        })}
+      <div key={step} className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
+        {step === 0 ? (
+          <>
+            <p className="text-slate-300 leading-relaxed max-w-3xl">
+              點選艦艇編入或移出艦隊。只有這裡選的艦艇會在結算時依剩餘耐久折算成下一時代的資源；戰鬥中叫來的增援不計入。沒用完的資源會保留。
+            </p>
+            {FLEET_GROUPS.map((g) => {
+              const options = roster.filter((o) => o.group === g.id);
+              if (options.length === 0) return null;
+              return (
+                <section key={g.id}>
+                  <h2 className="text-[13px] font-bold text-[#80DEEA] mb-2">{g.label}</h2>
+                  <div className="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(218px,1fr))]">
+                    {options.map((o) => (
+                      <ShipCard key={o.id} option={o} chosen={story.fleet.includes(o.id)} affordable={o.price <= left} onToggle={() => onChange(toggleShip(story, o.id))} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </>
+        ) : (
+          <AirWingPanel story={story} onChange={onChange} />
+        )}
       </div>
 
       <footer className="shrink-0 border-t border-[#1E3A5F] bg-[#071322] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -111,12 +135,20 @@ export const FleetSelectScreen: React.FC<FleetSelectScreenProps> = ({ story, onC
           {noLanding && <span className="text-xs text-amber-300">未編入兩棲艦艇，攻島需在戰鬥中叫增援</span>}
         </div>
         <div className="flex items-center gap-2.5">
-          <button type="button" onClick={onBack} className="flex items-center gap-1.5 px-4 py-2.5 rounded border border-[#1E3A5F] bg-[#0B233A] hover:bg-[#14375A] text-[#90CAF9] font-bold">
+          <button
+            type="button"
+            onClick={step === 0 ? onBack : () => setStep(0)}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded border border-[#1E3A5F] bg-[#0B233A] hover:bg-[#14375A] text-[#90CAF9] font-bold"
+          >
             <ArrowLeft className="w-4 h-4" />
-            主選單
+            {step === 0 ? '主選單' : '上一步'}
           </button>
-          <button type="button" onClick={onConfirm} className="flex items-center gap-2 px-6 py-2.5 rounded bg-[#1976D2] hover:bg-[#2196F3] text-white font-bold text-sm">
-            艦隊出航
+          <button
+            type="button"
+            onClick={step === 0 ? () => setStep(1) : onConfirm}
+            className="flex items-center gap-2 px-6 py-2.5 rounded bg-[#1976D2] hover:bg-[#2196F3] text-white font-bold text-sm"
+          >
+            {step === 0 ? '下一步：編排艦載機' : '艦隊出航'}
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

@@ -1,4 +1,5 @@
 import type { Era, Ship } from '../../types/game';
+import type { AirWings } from './airWing';
 import { fleetRoster } from './fleetRoster';
 
 export const STORY_ERAS: { era: Era; title: string; years: string }[] = [
@@ -25,6 +26,8 @@ export interface StoryCampaign {
   budget: number;
   /** Ships chosen for this era (ids of the fleet roster). */
   fleet: string[];
+  /** Air wings the player changed. */
+  wings?: AirWings;
 }
 
 export const newStoryCampaign = (): StoryCampaign => startEra('era1', COMMAND_GRANT.era1);

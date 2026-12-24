@@ -35,6 +35,7 @@ import { OpeningDialog, SaveBody, SaveFile, SaveSlot, battleSaveFile, fleetSaveF
 import { SaveModal, describeSave } from './components/SaveModal';
 import { useDevHooks } from './useDevHooks';
 import { useSaves } from './useSaves';
+import type { FleetOrder } from './game/story/fleetRoster';
 import { Settlement, StoryCampaign, advance, newStoryCampaign, settleEra } from './game/story/storyCampaign';
 
 type Screen = 'menu' | 'fleet' | 'battle';
@@ -296,7 +297,7 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
   };
 
   /** Starts a new battle in `newEra` at sector 1, with the story fleet if one is given. */
-  const startBattle = (newEra: Era, fleet?: readonly string[]) => {
+  const startBattle = (newEra: Era, fleet?: FleetOrder) => {
     engine.loadSector(1, newEra, undefined, fleet);
     setIsStoryBattle(!!fleet);
     showBattle('briefing');
@@ -479,7 +480,7 @@ export default function App({ initialScreen = 'menu' }: { initialScreen?: Screen
         <FleetSelectScreen
           story={story}
           onChange={setStory}
-          onConfirm={() => startBattle(story.era, story.fleet)}
+          onConfirm={() => startBattle(story.era, { ships: story.fleet, wings: story.wings })}
           onBack={() => setScreen('menu')}
           onOpenSaves={handleOpenSaves}
         />
