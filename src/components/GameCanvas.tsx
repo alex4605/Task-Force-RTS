@@ -1,9 +1,10 @@
 import { onAirfield } from '../game/airfieldLayout';
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { VectorRenderer, Camera, OrderMarker } from '../game/renderer';
 import { Vector2D, SelectionBox, RequisitionItem } from '../types/game';
 import { dist, isPointInPolygon } from '../game/procedural';
+import { FrameGuard } from '../game/frameGuard';
 
 export interface CameraViewportState {
   x: number;
@@ -62,6 +63,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onRadarLayerChange,
   onCycleSpeed,
 }) => {
+  // A simulation or drawing step that fails for good is thrown to the crash screen (ErrorBoundary)
+  const [fatal, setFatal] = useState<Error | null>(null);
+  if (fatal) throw fatal;
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<VectorRenderer | null>(null);
   const cameraRef = useRef<Camera>({ x: 800, y: 3400, zoom: 0.65 });
@@ -195,6 +200,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     let lastTime = performance.now();
     let animationFrameId: number;
+    const guard = new FrameGuard(setFatal);
 
     const loop = (currentTime: number) => {
       const dt = Math.min((currentTime - lastTime) / 1000, 0.1);
@@ -277,7 +283,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       }
 
       // Update simulation & visual order markers
-      engine.update(dt);
+      guard.run('update', () => engine.update(dt));
+      // A drawing step that threw leaves its transforms behind: resizing resets the canvas state
+      if (!guard.run('render', () => drawFrame(dt))) handleResize();
+
+      animationFrameId = requestAnimationFrame(loop);
+    };
+
+    const drawFrame = (dt: number) => {
       renderer.updateTime(dt);
       renderer.setEra(engine.era);
       if (orderMarkersRef.current.length > 0) {
@@ -357,8 +370,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       // Draw RTS Screen-Space Drag Box
       renderer.drawSelectionBox(selectionBoxRef.current);
-
-      animationFrameId = requestAnimationFrame(loop);
     };
 
     animationFrameId = requestAnimationFrame(loop);

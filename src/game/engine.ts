@@ -200,6 +200,15 @@ const SMALL_CRAFT_TYPES = new Set<string>(['lcvp', 'lcm8', 'lcac', 'lsm_r', 'lst
 /** Civilian places that fall into the sphere of whoever holds the ground round them. */
 const SPHERE_SITES: ReadonlySet<string> = new Set(['settlement', 'town', 'city', 'civil_hospital', 'copra_plantation', 'civil_wharf', 'sugar_mill', 'power_plant', 'pagoda', 'factory']);
 
+/** Seconds between routine sea-lane replans of an AI ship. */
+const REPATH_INTERVAL_S = 3.5;
+/** Shortest time between replans of a ship that makes no headway. */
+const STUCK_REPLAN_S = 1;
+/** A ship that cannot close the last stretch to her destination counts as arrived within this distance. */
+const ARRIVED_CIRCLING = 300;
+/** Nearest look-ahead probe (world units): the water right at the bow, inside the next 40-unit depth cell. */
+const BOW_PROBE = 12;
+
 /** Hull types that dive. */
 const SUBMARINE_TYPES: ReadonlySet<string> = new Set(['submarine', 'ssn_la', 'ssgn_oscar', 'foxtrot']);
 
@@ -3118,11 +3127,12 @@ export class GameEngine {
 
       // RTS Navigation Orders with A* Waypoint Progression & Dynamic Island Perimeter Avoidance
       if (ship.order.type === 'move' && ship.order.targetPos) {
-        if (ship.navStuck && this.navGrid) {
+        if (this.mayReplanStuck(ship) && this.navGrid) {
           // No headway for several seconds: replan from where the ship actually is
           const river = ship.order.riverine ? this.planRiverineOrder(ship, ship.order.targetPos) : null;
           ship.order.waypoints = river ? river.waypoints : this.navGrid.findPath(ship.pos, ship.order.targetPos, requiredDepth(ship));
           ship.order.activeWaypointIndex = 0;
+          ship.repathCooldown = REPATH_INTERVAL_S;
           ship.navStuck = false;
         }
         const wps = ship.order.waypoints;
@@ -3169,10 +3179,18 @@ export class GameEngine {
             if (w.fails >= 2 && wps && wpIdx < wps.length - 1) {
               ship.order.activeWaypointIndex = wpIdx + 1;
               ship.navWatch = undefined;
+            } else if (w.fails >= 2 && dNow < ARRIVED_CIRCLING) {
+              // Circling the destination inside her own turning circle: she is there
+              ship.order = { type: 'idle' };
+              ship.targetSpeed = 0;
+              ship.navWatch = undefined;
             } else {
               ship.navStuck = true;
             }
           }
+        }
+
+        if (ship.order.type === 'move') {
           const dx = activeTarget.x - ship.pos.x;
           const dy = activeTarget.y - ship.pos.y;
           const d = Math.hypot(dx, dy);
@@ -3308,10 +3326,11 @@ export class GameEngine {
           !isRiverine(ship) && need > 0 && depthNext <= 0 && this.terrain.depthAt(ship.pos.x, ship.pos.y) > 0;
         if (offChannel || ontoDryLand) {
           // Riverine craft keep between the banks; nothing sails onto a cay or reef flat
-          ship.speed *= 0.6;
+          if (offChannel) ship.speed *= 0.6;
+          else this.slideAlongShoal(ship, need, nx, ny);
           ship.navStuck = true;
         } else if (depthNext > 0 && depthNext < need && depthNext < this.terrain.depthAt(ship.pos.x, ship.pos.y)) {
-          ship.speed *= 0.5;
+          this.slideAlongShoal(ship, need, nx, ny);
           ship.navStuck = true;
           if (ship.side === 'player' && !ship.shoalWarned) {
             ship.shoalWarned = true;
@@ -3676,6 +3695,26 @@ export class GameEngine {
     return false;
   }
 
+  /**
+   * The step to (nx, ny) would ground the ship: she slides along the edge of the shoal instead (the
+   * part of the step that stays in deep enough water), or loses way when neither part does.
+   */
+  private slideAlongShoal(ship: Ship, need: number, nx: number, ny: number): void {
+    for (const p of [{ x: nx, y: ship.pos.y }, { x: ship.pos.x, y: ny }]) {
+      if (this.terrain.depthAt(p.x, p.y) < need || this.islands.some((isl) => isPointOnIslandLand(p, isl))) continue;
+      ship.pos.x = p.x;
+      ship.pos.y = p.y;
+      ship.speed *= 0.97;
+      return;
+    }
+    ship.speed *= 0.5;
+  }
+
+  /** A ship flagged stuck replans at once, but not again within STUCK_REPLAN_S of its last plan (A* is costly). */
+  private mayReplanStuck(ship: Ship): boolean {
+    return Boolean(ship.navStuck) && (ship.repathCooldown || 0) <= REPATH_INTERVAL_S - STUCK_REPLAN_S;
+  }
+
   /** Goal each enemy ship's current sea-lane path was planned for. */
   private steerDest = new Map<string, Vector2D>();
 
@@ -3684,7 +3723,7 @@ export class GameEngine {
     const dTotal = dist(ship.pos, dest);
     if (dTotal < 520) return dest;
     const lastDest = this.steerDest.get(ship.id);
-    const noPath = !ship.order.waypoints || ship.order.waypoints.length === 0 || ship.navStuck;
+    const noPath = !ship.order.waypoints || ship.order.waypoints.length === 0 || this.mayReplanStuck(ship);
     if (noPath || (ship.repathCooldown || 0) <= 0) {
       // Re-plan only when the goal has moved (a chased target) or the ship is stuck
       if (noPath || !lastDest || dist(lastDest, dest) > 250) {
@@ -3692,7 +3731,7 @@ export class GameEngine {
         ship.order.activeWaypointIndex = 0;
         this.steerDest.set(ship.id, { x: dest.x, y: dest.y });
       }
-      ship.repathCooldown = 3.5;
+      ship.repathCooldown = REPATH_INTERVAL_S;
       ship.navStuck = false;
     }
     const wps = ship.order.waypoints || [dest];
@@ -3815,22 +3854,20 @@ export class GameEngine {
 
     // 依據航速與艦艇長度動態計算前視預測距離 (90m ~ 280m)
     const lookahead = Math.max(90, Math.min(280, ship.speed * 8.5 + ship.length * 1.6));
-    const nearby = this.islands.filter((isl) => dist(ship.pos, isl.center) < isl.radius + lookahead + 120);
-    if (nearby.length === 0) {
-      ship.navAvoidSide = undefined;
-      return { targetHeading: desiredHeading, speedScale: 1.0 };
-    }
 
     // Submarines also keep to water deep enough to dive in
-    const need = this.isSubmarine(ship) ? SUBMERGED_MIN_DEPTH_M : requiredDepth(ship);
+    // (unless she is in the shallows already: asking for 35 m there finds every way out closed)
+    const depthHere = this.terrain.depthAt(ship.pos.x, ship.pos.y);
+    const need = this.isSubmarine(ship) && depthHere >= SUBMERGED_MIN_DEPTH_M ? SUBMERGED_MIN_DEPTH_M : requiredDepth(ship);
     // Fraction of the probe at which land (or water too shallow for this hull) is first met, or > 1 when clear
     const landAt = (heading: number): number => {
       const cx = Math.cos(heading);
       const cy = Math.sin(heading);
-      for (const f of [0.3, 0.55, 0.8, 1]) {
+      for (const f of [BOW_PROBE / lookahead, 0.3, 0.55, 0.8, 1]) {
         const p = { x: ship.pos.x + cx * lookahead * f, y: ship.pos.y + cy * lookahead * f };
-        if (nearby.some((isl) => isPointOnIslandLand(p, isl))) return f;
         if (need > 0 && this.terrain.depthAt(p.x, p.y) < need) return f; // shoal water
+        // Every island, not only those whose nominal radius is close: atolls reach out to 1.6 x radius
+        if (this.islands.some((isl) => isPointOnIslandLand(p, isl))) return f;
       }
       return 2;
     };
@@ -3854,8 +3891,20 @@ export class GameEngine {
         }
       }
     }
-    // Boxed in (a bay or a beach): back off the way we came
-    return { targetHeading: desiredHeading + Math.PI, speedScale: 0.4 };
+    // Boxed in (a bay, a beach, a shoal pocket): make for the deepest water close by, on the heading nearest the wanted one
+    let out = desiredHeading + Math.PI;
+    let deepest = 0;
+    for (let k = 0; k <= 8; k++) {
+      for (const s of [side, -side]) {
+        const heading = desiredHeading + (s * k * Math.PI) / 8;
+        const d = this.terrain.depthAt(ship.pos.x + Math.cos(heading) * 40, ship.pos.y + Math.sin(heading) * 40);
+        if (d > deepest) {
+          deepest = d;
+          out = heading;
+        }
+      }
+    }
+    return { targetHeading: out, speedScale: 0.4 };
   }
 
   /**
@@ -9561,11 +9610,12 @@ export class GameEngine {
         if (inst.type === 'flak_battery') {
           // A Patriot battalion fires missiles (updateLandMissileSites), not flak
           if (this.era === 'era5' && isPatriotBattery(inst)) continue;
-          // 防空高射砲陣地 (雙方皆可自動對敵機射擊)
+          // 防空高射砲陣地 (雙方皆可自動對敵機射擊)；裝填中不必搜尋目標
+          if (inst.cooldown > 0) continue;
           const targetPlane = this.aircraft.find(
             (a) => this.isHostile(inst.side, a.side) && a.state !== 'shot_down' && dist(inst.pos, a.pos) <= inst.range && this.aaCanSee(inst.pos, a) && !this.aboveGunCeiling(a)
           );
-          if (targetPlane && inst.cooldown <= 0) {
+          if (targetPlane) {
             this.fireFlakBurst(inst.pos, targetPlane, inst.side);
             inst.cooldown = inst.reloadTime;
           }
@@ -17439,13 +17489,17 @@ export class GameEngine {
     // A refuge only counts while it is still his side's: a post overrun, or one standing by an
     // airfield or on ground the other side now holds, is no way home (re-checked every tick, since
     // a field can change hands while he walks)
-    const refuges = this.commandPostsOf(raft.side).filter((c) => this.isRefugeHeld(c.pos, raft.side));
-    if (raft.walkingTo && !refuges.some((c) => c.id === raft.walkingTo!.id)) raft.walkingTo = undefined;
+    // The "still held" test scans every installation and unit, so it runs only on the refuge in question:
+    // the one he is walking to, or the candidates nearest first until one passes
+    const posts = this.commandPostsOf(raft.side);
+    const goal = raft.walkingTo;
+    if (goal && !posts.some((c) => c.id === goal.id && this.isRefugeHeld(c.pos, raft.side))) raft.walkingTo = undefined;
     if (!raft.walkingTo) {
-      const near = refuges
+      const near = posts
         .map((c) => ({ c, d: dist(c.pos, raft.pos) }))
         .filter((x) => x.d < 1500)
-        .sort((a, b) => a.d - b.d)[0];
+        .sort((x, y) => x.d - y.d)
+        .find((x) => this.isRefugeHeld(x.c.pos, raft.side));
       if (!near) return undefined;
       raft.walkingTo = near.c;
       // Long enough to make it there on foot
@@ -18547,12 +18601,12 @@ export class GameEngine {
           !ship.order.waypoints ||
           ship.order.waypoints.length === 0 ||
           (ship.repathCooldown || 0) <= 0 ||
-          ship.navStuck;
+          this.mayReplanStuck(ship);
         if (needNewPath) {
           ship.order.waypoints = this.navGrid.findPath(ship.pos, navDestination, requiredDepth(ship));
           ship.order.activeWaypointIndex = 0;
           ship.order.targetPos = navDestination;
-          ship.repathCooldown = 3.5;
+          ship.repathCooldown = REPATH_INTERVAL_S;
           ship.navStuck = false;
         }
         const wps = ship.order.waypoints || [navDestination];

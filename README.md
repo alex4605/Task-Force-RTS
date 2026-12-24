@@ -73,6 +73,12 @@ npm run dev
 # TypeScript 型別檢查
 npm run lint
 
+# 測試（五個時代的模擬、繪圖、航行與資料表）
+npm test
+
+# 完整檢查：型別、防護、測試、建置（等同 CI）
+npm run check
+
 # 建置正式版（輸出至 dist/，使用相對路徑，可直接部署至靜態主機）
 npm run build
 
@@ -80,9 +86,13 @@ npm run build
 npm run preview
 ```
 
+### 用 AI 協作開發
+
+[`AGENTS.md`](AGENTS.md) 是給 AI 助手的守則，[`docs/vibe-coding-guard.md`](docs/vibe-coding-guard.md) 說明防止 AI 改壞專案的五層保護，[`docs/improvements.md`](docs/improvements.md) 是後續改善建議。
+
 ### 部署到 GitHub Pages
 
-[`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) 會在每次推送到 `main` 時自動執行型別檢查、建置並發佈到 GitHub Pages（亦可透過 `workflow_dispatch` 手動觸發）。
+[`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) 會在每次推送到 `main` 時自動執行完整檢查（`npm run check`）、建置並發佈到 GitHub Pages（亦可透過 `workflow_dispatch` 手動觸發）。
 
 第一次啟用需在儲存庫的 **Settings → Pages → Build and deployment** 將 **Source** 設為 **GitHub Actions**。
 
@@ -109,6 +119,8 @@ src/
     audio.ts                 Web Audio API 程序合成音效
     codex.ts, unitIntro.ts   作戰圖鑑資料
   types/game.ts              共用型別
+tests/                       自動化測試（在 Node 中執行整個引擎）
+scripts/                     防護檢查與 Claude Code hooks
 ```
 
 ## 授權條款

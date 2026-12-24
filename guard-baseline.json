@@ -1,0 +1,56 @@
+{
+  "_comment": "Limits for scripts/guard.mjs. Lower them with `npm run guard -- --tighten`; raising one is a person's decision.",
+  "maxLinesNewFile": 800,
+  "maxLines": {
+    "src/game/engine.ts": 22000,
+    "src/game/procedural.ts": 10300,
+    "src/game/unitPreviewRenderer.ts": 2850,
+    "src/components/HUD.tsx": 2500,
+    "src/types/game.ts": 2500,
+    "src/game/requisition.ts": 2100,
+    "src/game/render/aircraft/models/modern.ts": 1750,
+    "src/game/render/aircraft/models/vietnam.ts": 1500,
+    "src/game/render/aircraft/index.ts": 1450,
+    "src/game/render/aircraft/models/ww2Allied.ts": 1400,
+    "src/game/render/ships/coldWar.ts": 1350,
+    "src/game/render/ships/ww2.ts": 1200,
+    "src/game/render/aircraft/models/korea.ts": 1150,
+    "src/game/render/projectiles/bodies.ts": 1100,
+    "src/game/render/ships/index.ts": 1100,
+    "src/game/render/installations/bodies.ts": 1050,
+    "src/game/terrain/terrainMap.ts": 1050,
+    "src/components/GameCanvas.tsx": 1000,
+    "src/game/render/ships/modern.ts": 1000,
+    "src/game/render/aircraft/models/rosterAdditions.ts": 950
+  },
+  "maxCounts": {
+    "any": 0,
+    "tsIgnore": 0,
+    "eslintDisable": 1
+  },
+  "minTests": 10,
+  "maxBundleGzipKB": 760,
+  "tsFlags": [
+    "strict",
+    "noUnusedLocals",
+    "noUnusedParameters",
+    "noImplicitReturns",
+    "noFallthroughCasesInSwitch"
+  ],
+  "dependencies": [
+    "@tailwindcss/vite",
+    "@vitejs/plugin-react",
+    "lucide-react",
+    "react",
+    "react-dom",
+    "vite"
+  ],
+  "devDependencies": [
+    "@types/node",
+    "@types/react",
+    "@types/react-dom",
+    "tailwindcss",
+    "typescript",
+    "vitest"
+  ]
+}
